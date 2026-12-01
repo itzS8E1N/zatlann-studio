@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "ZatLann Vids",
+  "version": "1.0.0",
+  "description": "Makes AI video clips in Google Vids for your ZatLann Studio, using the Google account signed in to this Chrome.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx1PpB/Lq+T5T7JaEjKtvUCuaNtOkIUJ+HSIGiiI7mfQmLT3NvvjdoOBPmqquNEihX+JZ83AlefMHOkx98Kr8ghEd+/r7H5Pkj5w/nRzPQ2IXWQtfVxDRl0nCYR4J25lyVZCutYG5J3eiWzWcN+dZV6Pm8pk1JcsUH4Jq/QiCvYkJ+yn6lxC+FtzUNB/PmkQQeew30pa53KgxLWxUcZNXKFArL0bvUYoPE4b7gRcL72ZrARbwTzQtdQhm5PXlKP3fS9PW8q9TRxzLSlWuS0zehyr+KG5tl3P5pFpfUfX93pkEiTFl1BdW+PBuilMbtf4Y+Z13BDzWumtQi2TnSc2vGQIDAQAB",
+  "permissions": [
+    "storage",
+    "alarms",
+    "tabs",
+    "identity",
+    "identity.email",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://docs.google.com/*",
+    "https://*.googleusercontent.com/*",
+    "https://*.usercontent.google.com/*",
+    "https://*.googlevideo.com/*",
+    "https://*.sslip.io/*",
+    "https://*.duckdns.org/*",
+    "http://localhost/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://*.sslip.io/*",
+      "https://*.duckdns.org/*",
+      "http://localhost/*"
+    ]
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://docs.google.com/videos/*"
+      ],
+      "js": [
+        "vids.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ZatLann Vids"
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
+}

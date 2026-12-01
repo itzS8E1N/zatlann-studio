@@ -56,5 +56,8 @@ COOKIES_FILE = env("COOKIES_FILE", "")
 # MOCK_MODE=1 runs everything offline with fake AI output (for testing the pipeline)
 MOCK_MODE = env("MOCK_MODE", "0") == "1"
 
+# ZatLann Vids Chrome extension id (fixed by the "key" in extension/manifest.json)
+VIDS_EXTENSION_ID = env("VIDS_EXTENSION_ID", "mlogkncjbkomenbffpiccmkonkjlnfil")
+
 FONT_NAME = "Noto Sans Myanmar"
 OUT_W, OUT_H = 1080, 1920

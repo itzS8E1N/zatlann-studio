@@ -104,7 +104,7 @@ Rules:
 
 Return JSON:
 {{"title_my": "...", "summary_my": "<3 sentence Burmese summary>",
-  "characters": [{{"id": "c1", "name_my": "...", "gender": "male|female", "age": "child|young|adult|old",
+  "characters": [{{"id": "c1", "name_my": "...", "name_en": "<short English name, e.g. Mr. Potato>", "gender": "male|female", "age": "child|young|adult|old",
                    "design_en": "<full visual description>",
                    "sheet_prompt": "A 360-degree turnaround character design sheet, full body, front / side / back views. <design>. <style>, neutral lighting, clean white background."}}],
   "scenes": [{{"n": 1, "characters": ["c1","c2"], "image_prompt": "...", "video_prompt": "...",

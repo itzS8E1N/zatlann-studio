@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { width: 290px; margin: 0; padding: 16px; font: 13.5px/1.5 system-ui, sans-serif; background: #15161A; color: #EEF0F4; }
+  h1 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+  h1 img { width: 22px; border-radius: 6px; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #2A2D33; }
+  .mute { color: #A0A6B1; font-size: 12.5px; }
+  .ok { color: #4CC38A; } .bad { color: #FF6B78; }
+  button { width: 100%; margin-top: 10px; padding: 9px; border-radius: 10px; border: 1px solid #363940; background: #23262C; color: #EEF0F4; font: inherit; cursor: pointer; }
+  button.main { background: #FF8A33; border: 0; color: #1A0E04; font-weight: 700; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: #FF8A33; }
+</style>
+</head>
+<body>
+  <h1><img src="icon48.png" alt="">ZatLann Vids</h1>
+  <div class="row"><span>Studio</span><span id="studio" class="mute">—</span></div>
+  <div class="row"><span>Google</span><span id="acct" class="mute">—</span></div>
+  <div class="row"><span>Now</span><span id="now" class="mute">—</span></div>
+  <div class="row"><label for="on">On</label><input type="checkbox" id="on"></div>
+  <p id="err" class="bad mute"></p>
+  <button class="main" id="vids">Open Google Vids</button>
+  <button id="studioBtn">Open Studio</button>
+  <p class="mute">Connect from your Studio: Settings → Google Vids → Connect. Keep this Chrome open while scenes are being made.</p>
+  <script src="popup.js"></script>
+</body>
+</html>

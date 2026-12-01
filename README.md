@@ -27,6 +27,18 @@ Website တစ်ခုပါ။ Hetzner server ပေါ်မှာ run ပြ
 
 ---
 
+## 🌐 Google Vids နဲ့ AI ဇာတ်လမ်း animation (အခမဲ့ quota)
+Google Vids မှာ API မရှိလို့ **ZatLann Vids** Chrome extension က မင်းကွန်ပျူတာ Chrome ထဲမှာ လူလို နှိပ်ပေးတယ်:
+1. Website → Settings → **Google အကောင့် ချိတ်မယ်** (သို့ AI ဇာတ်လမ်းထဲက 🌐 ခလုတ်) → pop-up ပေါ်လာမယ်
+2. Pop-up ထဲက link နဲ့ extension ဒေါင်း → zip ဖြည် → Chrome `chrome://extensions` → Developer mode → **Load unpacked** → `zatlann-vids` folder
+3. Page refresh → **ခွင့်ပြုပြီး ချိတ်မယ်** → ချိတ်ထားတဲ့ Google အကောင့် ပေါ်လာမယ်
+4. AI ဇာတ်လမ်းမှာ **🌐 Google Vids နဲ့ Animation** နှိပ် → Chrome က Vids ဖွင့်၊ scene တစ်ခုချင်း prompt ထည့်၊ ထုတ်၊ clip ကို Studio ဆီ ပြန်ပို့ → ပြီးရင် အသံ/ထုတ် ဆက်လုပ်
+
+- ကွန်ပျူတာနဲ့ Chrome ဖွင့်ထားရမယ်။ Vids tab ကို အလုပ်လုပ်နေတုန်း မထိပါနဲ့။
+- Vids သုံးဖို့ **သီးသန့် Gmail** တစ်ခုနဲ့ Chrome login ဝင်တာ ပိုလုံခြုံတယ် (Google က စက်နဲ့ အလိုအလျောက်သုံးတာကို မကြိုက်လို့)။
+- ဖုန်းမှာ: scene တိုင်းက **📋 Vids prompt** ကို copy → Google Vids → AI video → Create ထဲ paste → clip ကို **⬆️ Flow clip** နဲ့ ပြန်တင်။
+- Google က Vids page ကို ပြောင်းရင် extension ကို update လုပ်ရမယ် (error စာ scene ပေါ်မှာ ပြမယ်)။
+
 ## Server မှာ တင်နည်း (Hetzner)
 
 **GitHub ကနေ (command တစ်ကြောင်း):** Hetzner Console (သို့ SSH) မှာ:

@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from . import auth, config, jobs, settings
+from . import auth, config, jobs, settings, vids
 from .pipeline import recap, story
 from .providers import claude, gemini, tts
 
@@ -92,8 +92,9 @@ def _job(jid):
         raise HTTPException(404, "job မရှိပါ")
 
 
-def _busy(job):
-    if job.load()["status"] in ("running", "queued"):
+def _busy(job, vids_ok=True):
+    st = job.load()["status"]
+    if st in ("running", "queued") or (st == "waiting_vids" and not vids_ok):
         raise HTTPException(409, "အလုပ်လုပ်နေဆဲ — ခဏစောင့်ပါ")
 
 
@@ -144,6 +145,7 @@ def get_config():
             "models": {"text": config.GEMINI_TEXT_MODEL, "image": config.GEMINI_IMAGE_MODEL,
                        "tts": config.GEMINI_TTS_MODEL, "video": config.GEMINI_VIDEO_MODEL},
             "settings": settings.load(), "has_logo": settings.logo_path() is not None,
+            "vids_ext": config.VIDS_EXTENSION_ID,
             "music": settings.music_list()}
 
 
@@ -288,7 +290,7 @@ def story_start(data: dict = Body(...)):
 def story_save(jid: str, data: dict = Body(...)):
     """Save edited story JSON / character voices / options."""
     j = _job(jid)
-    _busy(j)
+    _busy(j, vids_ok=False)
 
     def f(s):
         if "story" in data:
@@ -304,7 +306,7 @@ def story_save(jid: str, data: dict = Body(...)):
 def story_run(jid: str, data: dict = Body(...)):
     """data: {stages: ["sheets","images",...], only: [ids or scene numbers]}"""
     j = _job(jid)
-    _busy(j)
+    _busy(j, vids_ok=False)
     stages = [s for s in data.get("stages", []) if s in story.STAGES]
     if not stages:
         raise HTTPException(400, "stage မရွေးရသေးပါ")
@@ -340,7 +342,120 @@ async def story_upload(jid: str, kind: str, key: str, file: UploadFile = File(..
         run(["-i", tmp, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-c:a", "aac", p])
         tmp.unlink()
     j.mutate(lambda s: s["result"].setdefault(field, {}).__setitem__(str(key), j.url(p)))
+    if kind == "clip":
+        t = (j.load()["result"].get("vids") or {}).get(str(int(key)))
+        if t and t["status"] in ("queued", "working"):
+            vids.mark_done(j, str(int(key)), j.url(p))
     return {"ok": True}
+
+
+# ---------------- Google Vids bridge (used by the ZatLann Chrome extension) ----------------
+
+def _to_mp4(src_bytes, dest):
+    dest.parent.mkdir(exist_ok=True)
+    tmp = dest.with_suffix(".upload")
+    tmp.write_bytes(src_bytes)
+    from .pipeline.media import probe, run
+    if not probe(tmp)["width"]:
+        tmp.unlink()
+        raise HTTPException(400, "video ဖိုင် မဟုတ်ပါ")
+    run(["-i", tmp, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-c:a", "aac", dest])
+    tmp.unlink()
+
+
+@app.post("/api/story/{jid}/vids")
+def story_vids(jid: str, data: dict = Body(...)):
+    """Send scenes to Google Vids (all, or data.only = [scene numbers])."""
+    j = _job(jid)
+    _busy(j, vids_ok=False)
+    if not j.load()["result"].get("story"):
+        raise HTTPException(400, "ဇာတ်လမ်း မရှိသေးပါ")
+    n = vids.enqueue(j, data.get("only"))
+    j.update(status="waiting_vids", stage="animate", error=None, progress=0, progress_label=f"0/{n}")
+    j.log(f"🌐 Google Vids ဆီ scene {n} ခု ပို့ပြီ — ကွန်ပျူတာ Chrome (ZatLann extension) က ထုတ်ပေးမယ်")
+    return {"ok": True, "count": n}
+
+
+@app.get("/api/story/{jid}/vids/prompts")
+def story_vids_prompts(jid: str):
+    st = _job(jid).load()
+    story_ = st["result"].get("story") or {}
+    o = st["options"]
+    return {str(sc["n"]): vids.build_prompt(story_, sc, o.get("preset", "fruit"), o.get("sec", 8)) for sc in story_.get("scenes", [])}
+
+
+@app.post("/api/story/{jid}/vids/cancel")
+def story_vids_cancel(jid: str):
+    vids.cancel(_job(jid))
+    return {"ok": True}
+
+
+@app.get("/api/vids/ping")
+def vids_ping():
+    waiting = 0
+    for m in jobs.list_all():
+        if m.get("kind") == "story" and m.get("status") == "waiting_vids":
+            waiting += len(vids._pending(jobs.get(m["id"]).load()))
+    return {"ok": True, "app": "ZatLann Studio", "waiting": waiting}
+
+
+@app.get("/api/vids/next")
+def vids_next(request: Request):
+    vids.seen(request.headers.get("x-vids-account", ""))
+    t = vids.next_task()
+    return t or Response(status_code=204)
+
+
+@app.post("/api/vids/{task}/result")
+async def vids_result(task: str, file: UploadFile = File(...)):
+    j, n = vids.find(task)
+    if not j:
+        raise HTTPException(404, "task မရှိတော့ပါ")
+    p = j.dir / "clips" / f"s{int(n):02d}.mp4"
+    _to_mp4(await file.read(), p)
+    vids.mark_done(j, n, j.url(p))
+    return {"ok": True}
+
+
+@app.post("/api/vids/{task}/fail")
+def vids_fail(task: str, data: dict = Body(...)):
+    j, n = vids.find(task)
+    if not j:
+        raise HTTPException(404, "task မရှိတော့ပါ")
+    vids.mark_failed(j, n, data.get("error") or "unknown error")
+    return {"ok": True}
+
+
+@app.get("/api/vids/status")
+def vids_status():
+    return {**vids.status(), "extension_id": config.VIDS_EXTENSION_ID}
+
+
+@app.get("/api/vids/connect")
+def vids_connect(request: Request):
+    """Connection code for the extension. Only for a logged-in person, never for an API-key caller."""
+    if request.headers.get("x-api-key"):
+        raise HTTPException(403)
+    if not config.AGENT_API_KEY:
+        raise HTTPException(400, "AGENT_API_KEY မထည့်ရသေးပါ (.env)")
+    base = str(request.base_url).rstrip("/")
+    if request.headers.get("x-forwarded-proto") == "https":
+        base = base.replace("http://", "https://", 1)
+    return {"url": base, "key": config.AGENT_API_KEY}
+
+
+@app.get("/extension.zip")
+def extension_zip():
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    root = config.BASE_DIR / "extension"
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(root.rglob("*")):
+            if f.is_file():
+                z.write(f, "zatlann-vids/" + f.relative_to(root).as_posix())
+    return Response(buf.getvalue(), media_type="application/zip",
+                    headers={"Content-Disposition": 'attachment; filename="zatlann-vids-extension.zip"'})
 
 
 @app.exception_handler(Exception)

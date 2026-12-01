@@ -152,6 +152,10 @@ try {
     <button class="big" id="saveSettings" data-en="Save">သိမ်းမယ်</button>
   </div>
   <div class="card glass">
+    <h2>Google Vids</h2>
+    <div id="vidsCard" class="vids-card"></div>
+  </div>
+  <div class="card glass">
     <h2>Background music</h2>
     <label class="filepick"><input type="file" id="musicFile" accept="audio/*"><span data-en="Upload music">Music တင်မယ်</span></label>
     <ul id="musicList" class="small"></ul>
@@ -182,6 +186,16 @@ try {
     <svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
     <span data-en="Settings">Settings</span></button>
 </nav>
+<!-- ================= Connect Google Vids pop-up ================= -->
+<div class="modal" id="vidsModal" aria-hidden="true">
+  <div class="modal-bg" data-close></div>
+  <div class="modal-card glass" role="dialog" aria-modal="true" aria-labelledby="vmTitle">
+    <button class="modal-x" data-close aria-label="Close">✕</button>
+    <div class="vm-logos"><span class="vm-g">G</span><span class="vm-link"></span><span class="vm-z"></span></div>
+    <h2 id="vmTitle"></h2>
+    <div id="vmBody"></div>
+  </div>
+</div>
 <audio id="player"></audio>
 <script src="/static/app.js"></script>
 </body>

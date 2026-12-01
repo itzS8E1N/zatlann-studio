@@ -60,6 +60,14 @@ const MSG = [
   [/^video link ထည့်ပါ$/, "Paste a video link"],
   [/^stage မရွေးရသေးပါ$/, "No step selected"],
   [/^login လိုတယ်$/, "Please log in"],
+  [/^🌐 Google Vids ဆီ scene (\d+) ခု ပို့ပြီ — ကွန်ပျူတာ Chrome \(ZatLann extension\) က ထုတ်ပေးမယ်$/, "🌐 Sent $1 scenes to Google Vids — your computer's Chrome (ZatLann extension) will make them"],
+  [/^🌐 Google Vids: Scene (\d+) ကို Chrome က ယူသွားပြီ$/, "🌐 Google Vids: Chrome picked up scene $1"],
+  [/^✅ Google Vids: Scene (\d+) clip ရပြီ$/, "✅ Google Vids: scene $1 clip received"],
+  [/^✅ Google Vids clip တွေ ရပြီ$/, "✅ All Google Vids clips received"],
+  [/^⚠️ Google Vids: Scene (.+) မထွက်ပါ — prompt ပြင်ပြီး ပြန်လုပ်ပါ သို့ clip upload တင်ပါ$/, "⚠️ Google Vids: scene $1 failed — edit the prompt and retry, or upload a clip"],
+  [/ \(ပြန်ကြိုးစားမယ်\)$/, " (will retry)"],
+  [/^⏹️ Google Vids ရပ်လိုက်ပြီ$/, "⏹️ Google Vids stopped"],
+  [/^ဇာတ်လမ်း မရှိသေးပါ$/, "No story yet"],
   [/^🖼️ Cover ပုံ လုပ်နေတယ်\.\.\.$/, "🖼️ Making the cover image..."],
   [/^⚠️ Cover မရပါ: /, "⚠️ Couldn't make the cover: "],
 ];
@@ -171,6 +179,11 @@ function showTab(t, animate = true) {
   if (animate) window.scrollTo({ top: 0, behavior: "smooth" });
   curTab = t;
   if (t === "jobs") loadJobs();
+  if (t === "settings") renderVidsCard();
+  if (t === "story" && animate && !store.get("vidsAsked") && CFG && !CFG.mock) {
+    store.set("vidsAsked", "1");
+    vidsState().then(({ ext }) => { if (!(ext && ext.connected)) setTimeout(showVidsModal, 500); });
+  }
   store.set("tab", t);
 }
 $$("input[type=range]").forEach((r) => { const f = () => { const b = r.parentElement.querySelector(".rv"); if (b) b.textContent = r.value; }; r.oninput = f; f(); });
@@ -235,7 +248,7 @@ function openJob(id, kind) {
 }
 const statusText = (s) => ({
   queued: L("စောင့်နေ", "Queued"), running: L("လုပ်နေတယ်", "Working"), done: L("ပြီးပြီ ✅", "Done ✅"), ready: L("အဆင်သင့်", "Ready"),
-  error: L("အမှား", "Error"), need_choice: L("ရွေးပေးပါ", "Choose"), review_script: L("Script စစ်ပါ", "Check script"), stopped: L("ရပ်ထား", "Stopped"),
+  waiting_vids: L("Google Vids စောင့်နေ", "Waiting for Google Vids"), error: L("အမှား", "Error"), need_choice: L("ရွေးပေးပါ", "Choose"), review_script: L("Script စစ်ပါ", "Check script"), stopped: L("ရပ်ထား", "Stopped"),
 }[s] || s);
 const STATUS_HTML = `<div class="status"><span class="pill"></span><span class="spinner"></span><b class="msg"></b></div>
   <div class="prog"><i></i></div><div class="steps"></div><p class="errline"></p>
@@ -243,7 +256,7 @@ const STATUS_HTML = `<div class="status"><span class="pill"></span><span class="
 function patchStatus(root, s, stages, names) {
   if (!root) return;
   if (!root.dataset.built) { root.innerHTML = STATUS_HTML; root.dataset.built = "1"; }
-  const busy = s.status === "running" || s.status === "queued";
+  const busy = s.status === "running" || s.status === "queued" || s.status === "waiting_vids";
   const pill = $(".pill", root); pill.className = "pill " + s.status; pill.textContent = statusText(s.status);
   $(".spinner", root).style.display = busy ? "" : "none";
   const msg = tr(s.message || "") + (busy && s.progress_label ? ` · ${s.progress_label}` : "");
@@ -413,13 +426,13 @@ let storyDirty = false, lastStoryStatus = "";
 async function pollStory(force) {
   if (!state.storyJob) return;
   let s; try { s = await api("/api/jobs/" + state.storyJob); } catch (e) { return; }
-  const busy = ["running", "queued"].includes(s.status);
+  const busy = ["running", "queued", "waiting_vids"].includes(s.status);
   const changed = lastStoryStatus !== s.status || $("#storyView").dataset.job !== s.id;
   // re-draw the editor only when a step starts/finishes; otherwise just update the status and new pictures
   if (force || (changed && !storyDirty) || (changed && !busy)) { renderStory(s); storyDirty = false; }
-  else { patchStatus($("#storyStatus"), s, SSTAGES, SNAMES); refreshMedia(s); }
+  else { patchStatus($("#storyStatus"), s, SSTAGES, SNAMES); refreshMedia(s); refreshVidsChips(s); }
   lastStoryStatus = s.status;
-  if (busy) poll("story", () => pollStory(false), 2000);
+  if (busy) poll("story", () => pollStory(false), s.status === "waiting_vids" ? 4000 : 2000);
 }
 function refreshMedia(s) {
   const r = s.result || {};
@@ -448,7 +461,9 @@ function renderStory(s) {
   h += `<p>${esc(st.summary_my || "")}</p>
     <div class="btns"><button class="ok" ${dis} data-run="sheets,images,animate,voices,render">⚡ ${L("အကုန် အစဉ်လိုက် လုပ်မယ်", "Do everything in order")}</button>
     <button ${dis} data-run="sheets">🎨 Character sheets</button><button ${dis} data-run="images">🖼️ ${L("Scene ပုံများ", "Scene images")}</button>
-    <button ${dis} data-run="animate">🎞️ Animation</button><button ${dis} data-run="voices">🎙️ ${L("အသံ", "Voices")}</button>
+    <button ${dis} data-run="animate">🎞️ Animation (API)</button>
+    ${s.status === "waiting_vids" ? `<button class="danger" id="vidsStop">⏹ ${L("Google Vids ရပ်", "Stop Google Vids")}</button>`
+      : `<button class="ok" ${dis} id="vidsAll">🌐 ${L("Google Vids နဲ့ Animation", "Animate with Google Vids")}</button>`}<button ${dis} data-run="voices">🎙️ ${L("အသံ", "Voices")}</button>
     <button ${dis} data-run="render">🎬 ${L("Video ထုတ်", "Export video")}</button><button ${dis} id="saveStory">💾 ${L("ပြင်တာ သိမ်း", "Save edits")}</button>
     <button ${dis} data-run="write">🔄 ${L("ဇာတ်လမ်းအသစ် ပြန်ရေး", "Write a new story")}</button></div>
     <div class="checks" style="margin-top:10px">
@@ -480,7 +495,9 @@ function renderStory(s) {
     return `<div class="item" data-si="${i}"><h3>Scene ${sc.n}</h3>
       <div data-media="images:${sc.n}" data-url="${img || ""}" ${clip ? 'style="display:none"' : ""}>${img ? `<img src="${img}">` : `<div class="ph${loading("images")}">${L("ပုံ မထုတ်ရသေး", "No image yet")}</div>`}</div>
       <div style="margin-top:6px" data-media="clips:${sc.n}" data-url="${clip || ""}">${clip ? `<video src="${clip}" controls playsinline muted poster="${img || ""}"></video>` : `<div class="ph${loading("animate")}" style="aspect-ratio:auto;padding:14px">${L("Animation မရှိသေး", "No animation yet")}</div>`}</div>
+      <div data-vchip="${sc.n}">${vidsChip((r.vids || {})[sc.n])}</div>
       <div class="btns"><button class="mini" ${dis} data-one="images:${sc.n}">🔄 ${L("ပုံ", "Image")}</button><button class="mini" ${dis} data-one="animate:${sc.n}">🔄 Animation</button>
+        <button class="mini" ${dis} data-vone="${sc.n}">🌐 Vids</button><button class="mini" data-vcopy="${sc.n}">📋 ${L("Vids prompt", "Vids prompt")}</button>
         <button class="mini" ${dis} data-one="voices:${sc.n}">🔄 ${L("အသံ", "Voice")}</button>
         <button class="mini" onclick="this.nextElementSibling.click()">⬆️ Flow clip</button><input type="file" hidden accept="video/*" data-up="clip:${sc.n}">
         <button class="mini" onclick="this.nextElementSibling.click()">⬆️ ${L("ပုံ", "Image")}</button><input type="file" hidden accept="image/*" data-up="image:${sc.n}"></div>
@@ -500,6 +517,16 @@ function renderStory(s) {
   $("#oMusic").value = s.options.music || "";
   $("#oSubStyle").value = s.options.sub_style || "classic";
   bindStory(s, charOpts);
+}
+function vidsChip(t) {
+  if (!t) return "";
+  const name = { queued: L("Google Vids တန်းစီနေ", "Queued for Google Vids"), working: L("Google Vids ထုတ်နေတယ်", "Google Vids is making it"),
+    done: L("Google Vids clip ရပြီ", "Google Vids clip ready"), failed: L("Google Vids မထွက်ပါ", "Google Vids failed"), cancelled: L("ရပ်ထား", "Stopped") }[t.status] || t.status;
+  return `<span class="chip ${t.status}">${name}</span>${t.error && t.status !== "done" ? `<p class="vids-err">${esc(tr(t.error))}</p>` : ""}`;
+}
+function refreshVidsChips(s) {
+  const v = (s.result || {}).vids || {};
+  $$("[data-vchip]").forEach((el) => { const h = vidsChip(v[el.dataset.vchip]); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } });
 }
 const dlRow = (d, charOpts) => `<div class="dl"><select>${charOpts}</select><input value="${esc(d.text)}"><button class="mini danger" data-deldl>✕</button><input type="hidden" value="${esc(d.emotion || "")}"></div>`;
 function collectStory(s) {
@@ -531,6 +558,28 @@ function bindStory(s, charOpts) {
     run(b.dataset.run.split(","), undefined, b);
   });
   $$("[data-one]").forEach((b) => b.onclick = () => { const [stg, key] = b.dataset.one.split(":"); run([stg], [stg === "sheets" ? key : +key], b); });
+  const sendVids = (only, btn) => busyBtn(btn, async () => {
+    const st = await vidsReady();
+    if (!st) return;
+    try {
+      await save();
+      await api(`/api/story/${id}/vids`, { json: { only } });
+      extMsg({ type: "kick" });
+      toast(L("Google Vids ဆီ ပို့ပြီ — ကွန်ပျူတာ Chrome ဖွင့်ထားပါ", "Sent to Google Vids — keep your computer's Chrome open"));
+      await pollStory(true);
+    } catch (e) { toast(e.message, true); }
+  });
+  if ($("#vidsAll")) $("#vidsAll").onclick = (e) => sendVids(undefined, e.currentTarget);
+  if ($("#vidsStop")) $("#vidsStop").onclick = (e) => busyBtn(e.currentTarget, async () => { await api(`/api/story/${id}/vids/cancel`, { json: {} }); pollStory(true); });
+  $$("[data-vone]").forEach((b) => b.onclick = () => sendVids([+b.dataset.vone], b));
+  $$("[data-vcopy]").forEach((b) => b.onclick = () => busyBtn(b, async () => {
+    try {
+      await save();
+      const ps = await api(`/api/story/${id}/vids/prompts`);
+      await navigator.clipboard.writeText(ps[b.dataset.vcopy] || "");
+      toast(L("Prompt copy ပြီး — Google Vids → AI video → Create ထဲ paste လုပ်ပါ", "Prompt copied — paste it in Google Vids → AI video → Create"));
+    } catch (e) { toast(e.message, true); }
+  }));
   $("#saveStory").onclick = async () => { try { await save(); toast(L("သိမ်းပြီး ✅", "Saved ✅")); } catch (e) { toast(e.message, true); } };
   $$("[data-pvc]").forEach((b) => b.onclick = () => preview($(`[data-voice="${b.dataset.pvc}"]`).value, null, b));
   $$("[data-up]").forEach((inp) => inp.onchange = async () => {
@@ -565,6 +614,109 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.target.classList.add("ready"); }, true);
 document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.classList.add("ready"); }, true);
+
+// ================= Google Vids connection =================
+const VIDS = { status: null };
+function extMsg(msg, timeout = 1500) {
+  return new Promise((res) => {
+    const id = CFG && CFG.vids_ext;
+    if (!id || !(window.chrome && chrome.runtime && chrome.runtime.sendMessage)) return res(null);
+    let done = false;
+    setTimeout(() => { if (!done) res(null); }, timeout);
+    try { chrome.runtime.sendMessage(id, msg, (r) => { done = true; void (chrome.runtime.lastError); res(r || null); }); }
+    catch (e) { res(null); }
+  });
+}
+async function vidsState() {
+  const [srv, ext] = await Promise.all([api("/api/vids/status").catch(() => ({})), extMsg({ type: "hello" })]);
+  if (CFG) CFG.vids_ext = srv.extension_id || CFG.vids_ext;
+  return { srv, ext: ext && ext.ok ? ext : null };
+}
+const initial = (e) => (e || "?").trim()[0].toUpperCase();
+function acctRow(email, online, sub) {
+  return `<div class="vm-acct"><span class="av">${esc(initial(email))}</span><div><b>${esc(email || L("Chrome မှာ Google login မဝင်ရသေး", "No Google account in Chrome"))}</b>
+    <small>${online ? '<span class="dot-on"></span>' : '<span class="dot-off"></span>'}${esc(sub)}</small></div></div>`;
+}
+function openModal() {
+  const m = $("#vidsModal");
+  m.classList.add("open"); m.setAttribute("aria-hidden", "false");
+  m.querySelectorAll("[data-close]").forEach((x) => x.onclick = closeModal);
+  document.addEventListener("keydown", escClose);
+}
+function closeModal() { const m = $("#vidsModal"); m.classList.remove("open"); m.setAttribute("aria-hidden", "true"); document.removeEventListener("keydown", escClose); }
+function escClose(e) { if (e.key === "Escape") closeModal(); }
+
+async function showVidsModal() {
+  openModal();
+  $("#vmTitle").textContent = L("Google အကောင့် ချိတ်မယ်", "Connect your Google account");
+  $("#vmBody").innerHTML = `<p class="small">${L("စစ်နေတယ်...", "Checking...")}</p>`;
+  const { srv, ext } = await vidsState();
+  $(".vm-link").classList.toggle("on", !!(ext && ext.connected));
+  if (!ext) {
+    const isChrome = !!(window.chrome && navigator.userAgent.includes("Chrome") && !/Mobile|Android|iPhone/.test(navigator.userAgent));
+    $("#vmBody").innerHTML = `<p class="small">${L("Google Vids က video ထုတ်ဖို့ မင်းကွန်ပျူတာ Chrome ထဲက Google အကောင့်ကို သုံးမယ်။ ZatLann Vids extension အရင်ထည့်ပါ:", "Google Vids makes the videos with the Google account in your computer's Chrome. First add the ZatLann Vids extension:")}</p>
+      ${isChrome ? "" : `<p class="vids-err">${L("ဒါကို ကွန်ပျူတာ (Mac/Windows) Chrome မှာ ဖွင့်ပါ — ဖုန်းမှာ extension မရပါ။ ဖုန်းမှာတော့ scene တစ်ခုချင်း '📋 Vids prompt' ကို copy ကူးပြီး Google Vids မှာ ကိုယ်တိုင် paste လုပ်လို့ရတယ်။", "Open this page in Chrome on a computer (Mac/Windows) — phones can't run extensions. On a phone you can copy each scene's '📋 Vids prompt' and paste it in Google Vids yourself.")}</p>`}
+      <ol class="vm-steps">
+        <li><a href="/extension.zip" download>${L("Extension ကို ဒေါင်းပါ", "Download the extension")}</a> ${L("ပြီး zip ကို ဖြည်ပါ", "and unzip it")}</li>
+        <li>${L("Chrome မှာ", "In Chrome open")} <code>chrome://extensions</code> ${L("ဖွင့်ပြီး ညာဘက်အပေါ်က Developer mode ဖွင့်ပါ", "and turn on Developer mode (top right)")}</li>
+        <li><b>Load unpacked</b> ${L("နှိပ်ပြီး ဖြည်ထားတဲ့", "and choose the unzipped")} <code>zatlann-vids</code> ${L("folder ကို ရွေးပါ", "folder")}</li>
+        <li>${L("ဒီ page ကို refresh လုပ်ပြီး Connect ပြန်နှိပ်ပါ", "Refresh this page and press Connect again")}</li>
+      </ol>
+      <div class="btns" style="justify-content:center"><button class="big" id="vmRetry">${L("ထည့်ပြီးပြီ — ပြန်စစ်မယ်", "Done — check again")}</button></div>`;
+    $("#vmRetry").onclick = () => location.reload();
+    return;
+  }
+  if (ext.connected) {
+    $("#vmTitle").textContent = L("Google Vids ချိတ်ထားပြီ", "Google Vids is connected");
+    const online = srv.online;
+    $("#vmBody").innerHTML = acctRow(ext.account, online, online ? L("Chrome အလုပ်လုပ်နေတယ်", "Chrome is online") : L("Chrome ကို ခုမှ မတွေ့ရသေး — ခဏနေ ပေါ်လာမယ်", "Chrome hasn't checked in yet — give it a moment")) +
+      (ext.lastError ? `<p class="vids-err">${esc(ext.lastError)}</p>` : "") +
+      `<p class="small" style="margin-top:12px">${L("Google Vids မှာ AI video သုံးလို့ရတဲ့ Google အကောင့်နဲ့ Chrome မှာ login ဝင်ထားပါ။ Vids သုံးဖို့ သီးသန့် Gmail တစ်ခု သုံးတာ ပိုလုံခြုံတယ်။", "Stay signed in to Chrome with a Google account that has AI video in Google Vids. A separate Gmail just for Vids is safest.")}</p>
+      <div class="btns" style="justify-content:center"><button class="big" data-close>${L("ပြီးပြီ", "Done")}</button><button class="danger" id="vmOff">${L("ဖြုတ်မယ်", "Disconnect")}</button></div>`;
+    $$("#vmBody [data-close]").forEach((x) => x.onclick = closeModal);
+    $("#vmOff").onclick = async () => { await extMsg({ type: "disconnect" }); toast(L("ဖြုတ်ပြီး", "Disconnected")); closeModal(); renderVidsCard(); };
+    return;
+  }
+  // installed, not connected yet: the permission screen
+  $("#vmTitle").textContent = L("ZatLann Studio ကို ခွင့်ပြုမလား?", "Allow ZatLann Studio?");
+  $("#vmBody").innerHTML = acctRow(ext.account, true, L("ဒီ Chrome ထဲက Google အကောင့်", "Google account in this Chrome")) +
+    `<ul class="perm">
+      <li><span>🎬</span><span>${L("Google Vids ကို ဖွင့်ပြီး scene prompt တွေ ထည့်၊ AI video ထုတ်ခွင့်", "Open Google Vids, type the scene prompts and make AI videos")}</span></li>
+      <li><span>⬇️</span><span>${L("ထွက်လာတဲ့ video clip တွေကို ဒေါင်းခွင့်", "Download the clips it makes")}</span></li>
+      <li><span>🔒</span><span>${L("Clip တွေကို ဒီ Studio ဆီပဲ ပို့ခွင့် (တခြားနေရာ မပို့)", "Send the clips only to this Studio — nowhere else")}</span></li>
+      <li><span>👤</span><span>${L("ချိတ်ထားတဲ့ Google အကောင့် email ကို ပြခွင့်", "Show which Google account is connected")}</span></li>
+    </ul>
+    <p class="small">${L("Password နဲ့ တခြား Google data တွေကို မယူပါ။ ဘယ်အချိန်မဆို ဖြုတ်လို့ရတယ်။", "It never sees your password or other Google data. You can disconnect any time.")}</p>
+    <div class="btns" style="justify-content:center"><button class="big" id="vmAllow">${L("ခွင့်ပြုပြီး ချိတ်မယ်", "Allow & Connect")}</button><button data-close>${L("နောက်မှ", "Not now")}</button></div>`;
+  $$("#vmBody [data-close]").forEach((x) => x.onclick = closeModal);
+  $("#vmAllow").onclick = (e) => busyBtn(e.currentTarget, async () => {
+    try {
+      const c = await api("/api/vids/connect");
+      const r = await extMsg({ type: "connect", key: c.key }, 4000);
+      if (!r || !r.ok) throw new Error(L("Extension က မဖြေပါ — page ကို refresh လုပ်ပြီး ပြန်ကြိုးစားပါ", "The extension didn't answer — refresh the page and try again"));
+      $(".vm-link").classList.add("on");
+      toast(L("ချိတ်ပြီးပါပြီ ✅ ", "Connected ✅ ") + (r.account || ""));
+      setTimeout(showVidsModal, 600); renderVidsCard();
+    } catch (er) { toast(er.message, true); }
+  });
+}
+async function vidsReady() {
+  const { ext } = await vidsState();
+  if (ext && ext.connected) return true;
+  await showVidsModal();
+  return false;
+}
+async function renderVidsCard() {
+  const box = $("#vidsCard"); if (!box) return;
+  const { srv, ext } = await vidsState();
+  const connected = ext ? ext.connected : srv.connected;
+  box.innerHTML = connected
+    ? acctRow((ext && ext.account) || srv.account, srv.online, srv.online ? L("ချိတ်ထားတယ် · Chrome အလုပ်လုပ်နေတယ်", "Connected · Chrome online") : L("ချိတ်ထားတယ် · Chrome offline", "Connected · Chrome offline")) +
+      `<div class="btns"><button id="vcManage">${L("စီမံမယ်", "Manage")}</button></div>`
+    : `<p class="small">${L("AI ဇာတ်လမ်း scene တွေကို Google Vids နဲ့ အလိုအလျောက် ထုတ်ဖို့ Google အကောင့် ချိတ်ပါ", "Connect a Google account to make AI story scenes with Google Vids automatically")}</p>
+       <button class="big" id="vcManage">${L("Google အကောင့် ချိတ်မယ်", "Connect Google account")}</button>`;
+  $("#vcManage").onclick = showVidsModal;
+}
 
 // ================= installable app =================
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
