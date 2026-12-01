@@ -8,7 +8,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from . import auth, config, jobs, settings, vids
-from .pipeline import recap, story
+from .pipeline import recap, story, thumb
 from .providers import claude, gemini, tts
 
 app = FastAPI(title="ZatLann Studio")
@@ -347,6 +347,60 @@ async def story_upload(jid: str, kind: str, key: str, file: UploadFile = File(..
         if t and t["status"] in ("queued", "working"):
             vids.mark_done(j, str(int(key)), j.url(p))
     return {"ok": True}
+
+
+# ---------------- Thumbnails ----------------
+
+@app.get("/api/thumb/sources")
+def thumb_sources():
+    out = []
+    for m in jobs.list_all():
+        if m.get("kind") not in ("recap", "story"):
+            continue
+        st = jobs.get(m["id"]).load()
+        r = st.get("result", {})
+        pic = r.get("final_thumb") or r.get("thumb") or next(iter((r.get("images") or {}).values()), None)
+        if not pic:
+            continue
+        out.append({"id": m["id"], "kind": m["kind"], "title": m.get("title"), "pic": pic,
+                    "default_title": thumb.default_title(jobs.get(m["id"]))})
+    return out[:40]
+
+
+@app.post("/api/thumb/titles")
+def thumb_titles(data: dict = Body(...)):
+    ctx = data.get("text") or ""
+    if data.get("source_job"):
+        st = _job(data["source_job"]).load()
+        r = st.get("result", {})
+        story_ = r.get("story") or {}
+        ctx += " " + " ".join(filter(None, [st.get("title"), story_.get("title_my"), story_.get("summary_my"),
+                                            (r.get("check") or {}).get("keywords", {}).get("summary_my"),
+                                            " ".join(x.get("text", "") for x in (r.get("script") or {}).get("segments", [])[:8])]))
+    if not ctx.strip():
+        raise HTTPException(400, "video ရွေးပါ သို့ အကြောင်းအရာ ရေးပါ")
+    return thumb.suggest_titles(ctx)
+
+
+@app.post("/api/thumb")
+async def thumb_create(options: str = Form("{}"), files: list[UploadFile] = File(default=[])):
+    import json
+    o = json.loads(options)
+    if not (o.get("title") or "").strip():
+        raise HTTPException(400, "ခေါင်းစဉ် ရေးပါ")
+    if not files and not o.get("source_job"):
+        raise HTTPException(400, "video ရွေးပါ သို့ ပုံ upload တင်ပါ")
+    job = jobs.create("thumb", o.get("title", "Thumbnail")[:60], o)
+    names = []
+    for k, f in enumerate(files[:6]):
+        ext = Path(f.filename or "x.jpg").suffix.lower()
+        if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+            ext = ".jpg"
+        (job.dir / f"in{k}{ext}").write_bytes(await f.read())
+        names.append(f"in{k}{ext}")
+    job.mutate(lambda s_: s_["options"].update(images=names))
+    jobs.run(job, "thumb", thumb.run)
+    return {"id": job.id}
 
 
 # ---------------- Google Vids bridge (used by the ZatLann Chrome extension) ----------------

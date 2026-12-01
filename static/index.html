@@ -130,6 +130,40 @@ try {
   <div id="storyView"></div>
 </section>
 
+<!-- ================= Thumbnail ================= -->
+<section id="tab-thumb" class="tab">
+  <div class="card glass hero">
+    <h2 data-en="Make a thumbnail">Thumbnail လုပ်မယ်</h2>
+    <p class="sub" data-en="Pick a finished video or upload pictures → Burmese title → 3 cover designs to choose from">ပြီးသား video ရွေး သို့ ပုံတင် → မြန်မာခေါင်းစဉ် → cover ဒီဇိုင်း ၃ မျိုး ထုတ်ပေးမယ်</p>
+    <h3 data-en="1. Pictures">၁။ ပုံ</h3>
+    <div id="tSources" class="tsrc"></div>
+    <label class="filepick"><input type="file" id="tFiles" accept="image/*" multiple><span id="tFilesName"></span></label>
+    <h3 data-en="2. Title">၂။ ခေါင်းစဉ်</h3>
+    <label><span data-en="Title (Burmese)">ခေါင်းစဉ် (မြန်မာ)</span><input id="tTitle" placeholder="ရိုးသားတဲ့ယောက်ျားနဲ့ ကောက်ကျစ်တဲ့မိန်းမ"></label>
+    <label><span data-en="Second line (optional)">ဒုတိယစာကြောင်း (မထည့်လည်းရ)</span><input id="tSub" placeholder="(ဇာတ်သိမ်းပိုင်း)"></label>
+    <button class="mini" id="tSuggest">✨ <span data-en="Suggest titles with AI">AI ခေါင်းစဉ် အကြံပေး</span></button>
+    <div id="tChips" class="tchips"></div>
+    <h3 data-en="3. Look">၃။ ပုံစံ</h3>
+    <div class="tstyles" id="tStyles">
+      <button class="tstyle on" data-style="drama"><i class="ts-drama"></i><b data-en="Drama poster">Drama poster</b><small data-en="Red banner, yellow 3D title">အနီ banner + အဝါ 3D ခေါင်းစဉ်</small></button>
+      <button class="tstyle" data-style="recap"><i class="ts-recap"></i><b data-en="Recap">Recap</b><small data-en="High contrast, arrow & circle">အရောင်ပြင်း + မြှား/စက်ဝိုင်း</small></button>
+      <button class="tstyle" data-style="clean"><i class="ts-clean"></i><b data-en="Clean">Clean</b><small data-en="Simple title at the bottom">အောက်ခြေ ခေါင်းစဉ် ရိုးရိုး</small></button>
+    </div>
+    <div class="grid">
+      <label><span data-en="Shape">အရွယ်</span>
+        <select id="tAspect"><option value="9:16" data-en="9:16 — TikTok cover">9:16 — TikTok cover</option><option value="3:4" data-en="3:4 — profile grid">3:4 — profile grid</option></select></label>
+      <label><span data-en="How many">အရေအတွက်</span>
+        <select id="tCount"><option>1</option><option>2</option><option selected>3</option><option>4</option></select></label>
+    </div>
+    <div class="checks">
+      <label><span data-en="AI artwork (Gemini; text is still added by the Studio)">AI ပုံဆွဲ (Gemini — စာကိုတော့ Studio ကပဲ ထည့်မယ်)</span><input type="checkbox" id="tAI"></label>
+      <label><span data-en="Add logo">Logo ထည့်</span><input type="checkbox" id="tLogo" checked></label>
+    </div>
+    <button class="big" id="tStart" data-en="Make thumbnails">Thumbnail ထုတ်မယ်</button>
+  </div>
+  <div id="thumbView"></div>
+</section>
+
 <!-- ================= Jobs ================= -->
 <section id="tab-jobs" class="tab">
   <div class="card glass"><h2 data-en="Your projects">လုပ်ခဲ့တဲ့ အလုပ်များ</h2><div id="jobList"></div></div>
@@ -179,6 +213,9 @@ try {
   <button data-tab="story">
     <svg viewBox="0 0 24 24"><path d="M11 3.5l1.9 4.9 4.9 1.9-4.9 1.9L11 17.1l-1.9-4.9-4.9-1.9 4.9-1.9z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
     <span data-en="AI Story">AI ဇာတ်လမ်း</span></button>
+  <button data-tab="thumb">
+    <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M4 15l4.5-4 3.5 3 3-2.5 5 4"/><circle cx="15.5" cy="7.5" r="1.6"/></svg>
+    <span data-en="Thumbnail">Thumbnail</span></button>
   <button data-tab="jobs">
     <svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
     <span data-en="Projects">အလုပ်များ</span></button>

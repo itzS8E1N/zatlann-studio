@@ -68,6 +68,13 @@ const MSG = [
   [/ \(ပြန်ကြိုးစားမယ်\)$/, " (will retry)"],
   [/^⏹️ Google Vids ရပ်လိုက်ပြီ$/, "⏹️ Google Vids stopped"],
   [/^ဇာတ်လမ်း မရှိသေးပါ$/, "No story yet"],
+  [/^🎨 Thumbnail (\d+)\/(\d+) လုပ်နေတယ်\.\.\.$/, "🎨 Making thumbnail $1/$2..."],
+  [/^✅ Thumbnail (\d+) ခု ရပြီ$/, "✅ $1 thumbnails ready"],
+  [/^⚠️ AI ပုံ မရပါ \((.*)\) — template နဲ့ လုပ်မယ်$/, "⚠️ No AI picture ($1) — using a template"],
+  [/^ပုံ မရှိပါ — video ရွေးပါ သို့ ပုံ upload တင်ပါ$/, "No pictures — pick a video or upload images"],
+  [/^ခေါင်းစဉ် ရေးပါ$/, "Write a title"],
+  [/^video ရွေးပါ သို့ ပုံ upload တင်ပါ$/, "Pick a video or upload pictures"],
+  [/^video ရွေးပါ သို့ အကြောင်းအရာ ရေးပါ$/, "Pick a video or describe it"],
   [/^🖼️ Cover ပုံ လုပ်နေတယ်\.\.\.$/, "🖼️ Making the cover image..."],
   [/^⚠️ Cover မရပါ: /, "⚠️ Couldn't make the cover: "],
 ];
@@ -164,7 +171,7 @@ function moveInd(bar, btn, animate = true) {
 window.addEventListener("resize", () => { moveInd($("#tabbar"), $("#tabbar button.on"), false); moveInd($("#langCtl"), $("#langCtl button.on"), false); });
 
 // ================= tabs =================
-const TABS = ["recap", "story", "jobs", "settings"];
+const TABS = ["recap", "story", "thumb", "jobs", "settings"];
 let curTab = "recap";
 $$("#tabbar button").forEach((b) => b.onclick = () => showTab(b.dataset.tab));
 function showTab(t, animate = true) {
@@ -180,6 +187,7 @@ function showTab(t, animate = true) {
   curTab = t;
   if (t === "jobs") loadJobs();
   if (t === "settings") renderVidsCard();
+  if (t === "thumb") loadThumbSources();
   if (t === "story" && animate && !store.get("vidsAsked") && CFG && !CFG.mock) {
     store.set("vidsAsked", "1");
     vidsState().then(({ ext }) => { if (!(ext && ext.connected)) setTimeout(showVidsModal, 500); });
@@ -233,7 +241,7 @@ $("#musicFile").onchange = async (e) => { const fd = new FormData(); fd.append("
 async function loadJobs() {
   const list = await api("/api/jobs").catch(() => []);
   $("#jobList").innerHTML = `<div class="joblist">` + (list.map((j) => `<div class="j" data-id="${esc(j.id)}" data-kind="${esc(j.kind)}">
-    <span>${j.kind === "recap" ? "🎬" : "🍓"}</span><span class="t">${esc(j.title)}</span><span class="pill ${j.status}">${statusText(j.status)}</span>
+    <span>${{ recap: "🎬", story: "🍓", thumb: "🖼️" }[j.kind] || "•"}</span><span class="t">${esc(j.title)}</span><span class="pill ${j.status}">${statusText(j.status)}</span>
     <span class="small">${new Date(j.created * 1000).toLocaleString(LANG === "en" ? "en-GB" : "my-MM")}</span></div>`).join("") || `<p class='small'>${L("မရှိသေး", "Nothing yet")}</p>`) + `</div>`;
   $$("#jobList .j").forEach((d, i) => {
     d.style.setProperty("--i", Math.min(i, 8)); d.classList.add("enter");
@@ -242,6 +250,7 @@ async function loadJobs() {
   });
 }
 function openJob(id, kind) {
+  if (kind === "thumb") { state.thumbJob = id; showTab("thumb"); pollThumb(); store.set("thumb", id); return; }
   if (kind === "recap") { state.recapJob = id; showTab("recap"); pollRecap(); }
   else { state.storyJob = id; showTab("story"); pollStory(true); }
   store.set(kind, id);
@@ -374,7 +383,8 @@ function finalRecapView(s) {
       <details><summary>${L("Cover prompt (Gemini/ChatGPT မှာ ပုံထုတ်ရန်)", "Cover prompt (make it in Gemini/ChatGPT)")}</summary><pre class="small">${esc(sc.thumbnail_prompt || "")}</pre></details>
       <h3 style="margin-top:14px">${L("ပြန်ပြင်မယ်", "Make changes")}</h3>
       <div class="grid"><label>${L("အသံ", "Voice")} <span class="voicebox"><select id="reVoice" class="voiceSel">${$("#rVoice").innerHTML}</select><button class="mini" data-preview="reVoice">▶</button></span></label></div>
-      <div class="btns"><button id="reVoiceGo">🎙️ ${L("အသံပြောင်းပြီး ပြန်ထုတ်", "New voice, export again")}</button><button id="reScript">✍️ ${L("Script ပြန်ပြင်", "Edit script")}</button><button id="reRender">🎬 ${L("ပြန်ထုတ် (settings အသစ်)", "Export again (new settings)")}</button></div>
+      <div class="btns"><button id="reVoiceGo">🎙️ ${L("အသံပြောင်းပြီး ပြန်ထုတ်", "New voice, export again")}</button><button id="reScript">✍️ ${L("Script ပြန်ပြင်", "Edit script")}</button><button id="reRender">🎬 ${L("ပြန်ထုတ် (settings အသစ်)", "Export again (new settings)")}</button>
+        <button id="toThumb">🖼️ ${L("Thumbnail လုပ်မယ်", "Make a thumbnail")}</button></div>
     </div></div></div>`;
 }
 function bindRecap(s) {
@@ -409,6 +419,7 @@ function bindRecap(s) {
     $("#reVoiceGo").onclick = () => go("rerun", { from: "voice", options: { voice: $("#reVoice").value } });
     $("#reScript").onclick = () => go("rerun", { from: "script", options: { review_script: true } });
     $("#reRender").onclick = () => go("rerun", { from: "detect_text", options: recapOptions() });
+    $("#toThumb").onclick = () => thumbFrom(id);
   }
 }
 
@@ -480,6 +491,7 @@ function renderStory(s) {
   if (r.final && s.status !== "running") h += `<div class="card glass"><h2>🎉 ${L("Video ရပြီ", "Your video is ready")}</h2><div class="final"><div class="media-col"><video src="${r.final}" controls playsinline poster="${r.final_thumb || ""}"></video>${coverBlock(r, st.title_my)}</div>
     <div class="meta"><a href="${r.final}" download="${esc(st.title_my)}.mp4"><button class="ok">⬇️ Download</button></a>
     <label>Caption<textarea rows="3" id="stCap">${esc(st.caption || "")}</textarea></label><button class="mini" id="stCopy">📋 Copy</button>
+    <button class="mini" id="stThumb">🖼️ ${L("Thumbnail လုပ်မယ်", "Make a thumbnail")}</button>
     <details><summary>Thumbnail prompt</summary><pre class="small">${esc(st.thumbnail_prompt || "")}</pre></details></div></div></div>`;
   h += `<div class="card glass"><h2>👥 ${L("ဇာတ်ကောင်များ", "Characters")}</h2><div class="cards">` + st.characters.map((c, i) => {
     const url = (r.sheets || {})[c.id];
@@ -589,6 +601,7 @@ function bindStory(s, charOpts) {
   const bindDl = () => $$("[data-deldl]").forEach((b) => b.onclick = () => { b.parentElement.remove(); storyDirty = true; });
   bindDl();
   $$("[data-adddl]").forEach((b) => b.onclick = () => { b.previousElementSibling.insertAdjacentHTML("beforeend", dlRow({ text: "" }, charOpts)); bindDl(); storyDirty = true; });
+  if ($("#stThumb")) $("#stThumb").onclick = () => thumbFrom(id);
   if ($("#stCopy")) $("#stCopy").onclick = () => { navigator.clipboard.writeText($("#stCap").value).then(() => toast(L("Copy ပြီး ✅", "Copied ✅")), () => {}); };
 }
 
@@ -614,6 +627,72 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.target.classList.add("ready"); }, true);
 document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.classList.add("ready"); }, true);
+
+// ================= Thumbnails =================
+const T = { source: null, style: "drama" };
+async function loadThumbSources(pick) {
+  const box = $("#tSources");
+  const list = await api("/api/thumb/sources").catch(() => []);
+  if (pick) T.source = pick;
+  box.innerHTML = list.length ? list.map((x) => `<button data-src="${esc(x.id)}" class="${T.source === x.id ? "on" : ""}" data-title="${esc(x.default_title || "")}">
+      <img src="${esc(x.pic)}" alt=""><span>${x.kind === "story" ? "🍓" : "🎬"} ${esc(x.title)}</span></button>`).join("")
+    : `<p class="empty">${L("ပြီးသား video မရှိသေး — ပုံ upload တင်လို့ရတယ်", "No finished videos yet — you can upload pictures")}</p>`;
+  $$("button", box).forEach((b) => b.onclick = () => {
+    T.source = T.source === b.dataset.src ? null : b.dataset.src;
+    $$("button", box).forEach((x) => x.classList.toggle("on", x.dataset.src === T.source));
+    if (T.source && !$("#tTitle").value && b.dataset.title) $("#tTitle").value = b.dataset.title;
+  });
+  const on = $("button.on", box); if (on) on.scrollIntoView({ block: "nearest", inline: "center" });
+}
+$("#tFiles").onchange = () => {
+  const n = $("#tFiles").files.length;
+  $("#tFilesName").textContent = "📁 " + (n ? L(`ပုံ ${n} ပုံ ရွေးထားတယ်`, `${n} picture${n > 1 ? "s" : ""} chosen`) : L("ကိုယ့်ပုံ upload တင်မယ် (၆ ပုံအထိ)", "Upload your own pictures (up to 6)"));
+};
+$$("#tStyles .tstyle").forEach((b) => b.onclick = () => { T.style = b.dataset.style; $$("#tStyles .tstyle").forEach((x) => x.classList.toggle("on", x === b)); });
+$("#tSuggest").onclick = (e) => busyBtn(e.currentTarget, async () => {
+  try {
+    const r = await api("/api/thumb/titles", { json: { source_job: T.source, text: $("#tTitle").value } });
+    $("#tChips").innerHTML = r.titles.map((t, i) => `<button style="--i:${i}" data-t="${esc(t)}">${esc(t)}</button>`).join("") +
+      (r.subs || []).map((t, i) => `<button class="sub" style="--i:${i + r.titles.length}" data-s="${esc(t)}">${esc(t)}</button>`).join("");
+    $$("#tChips button").forEach((b) => b.onclick = () => { if (b.dataset.t) $("#tTitle").value = b.dataset.t; else $("#tSub").value = b.dataset.s; });
+  } catch (er) { toast(er.message, true); }
+});
+$("#tStart").onclick = (e) => busyBtn(e.currentTarget, async () => {
+  try {
+    const fd = new FormData();
+    [...$("#tFiles").files].slice(0, 6).forEach((f) => fd.append("files", f));
+    fd.append("options", JSON.stringify({ source_job: T.source, title: $("#tTitle").value, subtitle: $("#tSub").value, style: T.style,
+      aspect: $("#tAspect").value, count: +$("#tCount").value, ai: $("#tAI").checked, logo: $("#tLogo").checked }));
+    const r = await api("/api/thumb", { method: "POST", body: fd });
+    state.thumbJob = r.id; store.set("thumb", r.id);
+    await pollThumb();
+    setTimeout(() => $("#thumbView").scrollIntoView({ behavior: REDUCE.matches ? "auto" : "smooth", block: "start" }), 120);
+  } catch (er) { toast(er.message, true); }
+});
+async function pollThumb() {
+  if (!state.thumbJob) return;
+  let s; try { s = await api("/api/jobs/" + state.thumbJob); } catch (e) { return; }
+  const view = $("#thumbView");
+  if (view.dataset.job !== s.id) {
+    view.innerHTML = `<div class="card glass enter"><h2 class="jt"></h2><div id="thumbStatus"></div><div class="tresults" id="tResults"></div></div>`;
+    view.dataset.job = s.id;
+  }
+  $(".jt", view).textContent = s.title;
+  patchStatus($("#thumbStatus"), s, [], () => ({}));
+  const urls = (s.result || {}).thumbs || [];
+  const want = (s.options || {}).count || urls.length;
+  const busy = ["running", "queued"].includes(s.status);
+  const box = $("#tResults");
+  const sig = urls.join("|") + busy + LANG;
+  if (box.dataset.sig !== sig) {
+    box.dataset.sig = sig;
+    box.innerHTML = urls.map((u, i) => `<div class="item pop"><img src="${u}" alt="">
+        <div class="btns"><a href="${u}" download="thumbnail-${i + 1}.jpg"><button class="mini ok">⬇️ ${L("Download", "Download")}</button></a></div></div>`).join("") +
+      (busy ? Array.from({ length: Math.max(0, want - urls.length) }, () => `<div class="item"><div class="ph loading">${L("ထုတ်နေတယ်...", "Making...")}</div></div>`).join("") : "");
+  }
+  if (busy) poll("thumb", pollThumb, 1500);
+}
+function thumbFrom(jobId) { showTab("thumb"); loadThumbSources(jobId); $("#tTitle").value = ""; setTimeout(() => $("#tTitle").focus(), 400); }
 
 // ================= Google Vids connection =================
 const VIDS = { status: null };
@@ -728,7 +807,9 @@ $("#logoutBtn").onclick = async () => { await fetch("/api/logout", { method: "PO
   const t = store.get("tab") || "recap";
   showTab(TABS.includes(t) ? t : "recap", false);
   await loadConfig().catch((e) => toast(e.message, true));
-  state.recapJob = store.get("recap"); state.storyJob = store.get("story");
+  state.recapJob = store.get("recap"); state.storyJob = store.get("story"); state.thumbJob = store.get("thumb");
+  $("#tFiles").onchange(); pollThumb();
+  if (curTab === "thumb") loadThumbSources();
   pollRecap(); pollStory(true);
   // fonts can shift button widths — re-measure the indicators once they load
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { moveInd($("#tabbar"), $("#tabbar button.on"), false); moveInd($("#langCtl"), $("#langCtl button.on"), false); });
