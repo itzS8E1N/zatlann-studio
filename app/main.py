@@ -1,0 +1,348 @@
+"""TTKCL Studio — web app. Run: uvicorn app.main:app --host 0.0.0.0 --port 8000"""
+import re
+import shutil
+import time
+from pathlib import Path
+
+from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+
+from . import auth, config, jobs, settings
+from .pipeline import recap, story
+from .providers import claude, gemini, tts
+
+app = FastAPI(title="TTKCL Studio")
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    if not auth.allowed(request):
+        if request.url.path.startswith(("/api/", "/files/", "/assets/")):
+            return JSONResponse({"detail": "login လိုတယ်"}, status_code=401)
+        return RedirectResponse("/login", status_code=303)
+    return await call_next(request)
+
+
+@app.get("/login")
+def login_page():
+    if not auth.enabled():
+        return RedirectResponse("/", status_code=303)
+    return FileResponse(config.STATIC_DIR / "login.html")
+
+
+@app.post("/api/login")
+def do_login(data: dict = Body(...)):
+    if not auth.check_password(data.get("password")):
+        time.sleep(1.2)  # slow down guessing
+        raise HTTPException(401, "password မှားနေတယ်")
+    r = JSONResponse({"ok": True})
+    r.set_cookie(auth.COOKIE, auth.token(), max_age=auth.MAX_AGE, httponly=True, samesite="lax",
+                 secure=config.env("COOKIE_SECURE", "1") == "1")
+    return r
+
+
+@app.post("/api/logout")
+def do_logout():
+    r = JSONResponse({"ok": True})
+    r.delete_cookie(auth.COOKIE)
+    return r
+
+
+# ---------------- installable app (PWA) ----------------
+
+@app.get("/manifest.webmanifest")
+def manifest():
+    st = settings.load()
+    return JSONResponse({
+        "name": "TTKCL Studio", "short_name": "TTKCL", "id": "/", "start_url": "/", "scope": "/",
+        "display": "standalone", "orientation": "portrait",
+        "background_color": "#0E0F12", "theme_color": "#0E0F12",
+        "description": st.get("channel_name", "TTKCL'S AI WORLD") + " — TikTok AI studio",
+        "icons": [{"src": f"/icon/{n}.png", "sizes": f"{n}x{n}", "type": "image/png", "purpose": "any"} for n in (192, 512)]
+                 + [{"src": "/icon/512m.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}],
+    }, media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(config.STATIC_DIR / "sw.js", media_type="text/javascript",
+                        headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
+
+
+@app.get("/favicon.ico")
+def favicon():
+    from .pwa import make_icon
+    return Response(make_icon(192), media_type="image/png")
+
+
+@app.get("/icon/{name}")
+def icon(name: str):
+    from .pwa import make_icon
+    m = re.fullmatch(r"(180|192|512)(m?)\.png", name)
+    if not m:
+        raise HTTPException(404)
+    return Response(make_icon(int(m.group(1)), maskable=bool(m.group(2))), media_type="image/png",
+                    headers={"Cache-Control": "public, max-age=3600"})
+
+
+def _job(jid):
+    try:
+        return jobs.get(jid)
+    except KeyError:
+        raise HTTPException(404, "job မရှိပါ")
+
+
+def _busy(job):
+    if job.load()["status"] in ("running", "queued"):
+        raise HTTPException(409, "အလုပ်လုပ်နေဆဲ — ခဏစောင့်ပါ")
+
+
+# ---------------- pages / static ----------------
+
+@app.get("/")
+def index():
+    return FileResponse(config.STATIC_DIR / "index.html")
+
+
+@app.get("/static/{name}")
+def static(name: str):
+    p = (config.STATIC_DIR / name).resolve()
+    if p.parent != config.STATIC_DIR.resolve() or not p.exists():
+        raise HTTPException(404)
+    return FileResponse(p)
+
+
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
+@app.get("/files/{jid}/{path:path}")
+def files(jid: str, path: str):
+    base = (config.JOBS_DIR / jid).resolve()
+    p = (base / path).resolve()
+    if base not in p.parents or not p.is_file():
+        raise HTTPException(404)
+    return FileResponse(p)
+
+
+@app.get("/assets/logo.png")
+def logo():
+    p = settings.logo_path()
+    if not p:
+        raise HTTPException(404)
+    return FileResponse(p)
+
+
+# ---------------- config / settings ----------------
+
+@app.get("/api/config")
+def get_config():
+    return {"voices": tts.public_list(), "presets": list(story.prompts.STORY_PRESETS.keys()),
+            "gemini": gemini.available(), "gemini_keys": len(config.GEMINI_API_KEYS), "claude": claude.available(),
+            "text_provider": config.TEXT_PROVIDER, "mock": config.MOCK_MODE,
+            "models": {"text": config.GEMINI_TEXT_MODEL, "image": config.GEMINI_IMAGE_MODEL,
+                       "tts": config.GEMINI_TTS_MODEL, "video": config.GEMINI_VIDEO_MODEL},
+            "settings": settings.load(), "has_logo": settings.logo_path() is not None,
+            "music": settings.music_list()}
+
+
+@app.post("/api/settings")
+def save_settings(data: dict = Body(...)):
+    return settings.save(data)
+
+
+@app.post("/api/settings/logo")
+async def upload_logo(file: UploadFile = File(...)):
+    from PIL import Image
+    tmp = config.ASSETS_DIR / ("logo_upload" + Path(file.filename or "x.png").suffix)
+    tmp.write_bytes(await file.read())
+    Image.open(tmp).convert("RGBA").save(config.ASSETS_DIR / "logo.png")
+    tmp.unlink()
+    return {"ok": True}
+
+
+@app.post("/api/settings/music")
+async def upload_music(file: UploadFile = File(...)):
+    name = Path(file.filename or "music.mp3").name.replace(" ", "_")
+    (settings.MUSIC_DIR / name).write_bytes(await file.read())
+    return {"music": settings.music_list()}
+
+
+@app.post("/api/voice-preview")
+def voice_preview(data: dict = Body(...)):
+    d = config.ASSETS_DIR / "previews"
+    d.mkdir(exist_ok=True)
+    vid = data.get("voice", "nilar")
+    text = data.get("text") or "မင်္ဂလာပါ။ TTKCL'S AI WORLD ကနေ ကြိုဆိုပါတယ်။"
+    p = tts.speak(text, vid, d / f"{vid}.mp3")
+    return FileResponse(p)
+
+
+# ---------------- jobs ----------------
+
+@app.get("/api/jobs")
+def list_jobs():
+    return jobs.list_all()
+
+
+@app.get("/api/jobs/{jid}")
+def get_job(jid: str):
+    return _job(jid).load()
+
+
+@app.delete("/api/jobs/{jid}")
+def delete_job(jid: str):
+    j = _job(jid)
+    _busy(j)
+    shutil.rmtree(j.dir)
+    return {"ok": True}
+
+
+# ---------------- Function 1: recap ----------------
+
+def _recap_opts(raw):
+    o = dict(raw or {})
+    o.setdefault("voice", settings.load()["default_voice"])
+    return o
+
+
+@app.post("/api/recap")
+def recap_start(data: dict = Body(...)):
+    url = (data.get("url") or "").strip()
+    if not url.startswith("http"):
+        raise HTTPException(400, "video link ထည့်ပါ")
+    o = _recap_opts(data.get("options"))
+    o["url"] = url
+    job = jobs.create("recap", url, o)
+    jobs.run(job, "download", recap.run_from, "download")
+    return {"id": job.id}
+
+
+@app.post("/api/recap/upload")
+async def recap_upload(file: UploadFile = File(...), options: str = Form("{}")):
+    import json
+    o = _recap_opts(json.loads(options))
+    o["filename"] = file.filename
+    job = jobs.create("recap", file.filename or "upload", o)
+    with open(job.dir / "source.mp4", "wb") as f:
+        shutil.copyfileobj(file.file, f)
+    jobs.run(job, "download", recap.run_from, "download")
+    return {"id": job.id}
+
+
+@app.post("/api/recap/{jid}/choice")
+def recap_choice(jid: str, data: dict = Body(...)):
+    j = _job(jid)
+    _busy(j)
+    fn = recap.apply_choice(j, data.get("action", "continue"), data.get("source_url"))
+    if fn:
+        jobs.run(j, "script", fn)
+    return {"ok": True}
+
+
+@app.post("/api/recap/{jid}/script")
+def recap_script(jid: str, data: dict = Body(...)):
+    """Save edited script (and options) then continue: voice → blur → render."""
+    j = _job(jid)
+    _busy(j)
+
+    def f(s):
+        if data.get("segments") is not None:
+            s["result"]["script"]["segments"] = sorted(
+                [x for x in data["segments"] if str(x.get("text", "")).strip()], key=lambda x: float(x["start"]))
+        for k in ("title_my", "caption"):
+            if k in data:
+                s["result"]["script"][k] = data[k]
+        s["options"].update(data.get("options") or {})
+    j.mutate(f)
+    start = data.get("from", "voice")
+    jobs.run(j, start, recap.run_from, start)
+    return {"ok": True}
+
+
+@app.post("/api/recap/{jid}/rerun")
+def recap_rerun(jid: str, data: dict = Body(...)):
+    """Re-run from a stage with new options (e.g. new voice → from 'voice')."""
+    j = _job(jid)
+    _busy(j)
+    j.mutate(lambda s: s["options"].update(data.get("options") or {}))
+    start = data.get("from", "script")
+    if start not in recap.STAGES:
+        raise HTTPException(400)
+    jobs.run(j, start, recap.run_from, start)
+    return {"ok": True}
+
+
+# ---------------- Function 2: AI story ----------------
+
+@app.post("/api/story")
+def story_start(data: dict = Body(...)):
+    o = dict(data.get("options") or {})
+    job = jobs.create("story", o.get("idea") or "AI ဇာတ်လမ်း", o)
+    jobs.run(job, "write", story.run_stages, ["write"], done_status="ready")
+    return {"id": job.id}
+
+
+@app.post("/api/story/{jid}/save")
+def story_save(jid: str, data: dict = Body(...)):
+    """Save edited story JSON / character voices / options."""
+    j = _job(jid)
+    _busy(j)
+
+    def f(s):
+        if "story" in data:
+            s["result"]["story"] = data["story"]
+        if "voices" in data:
+            s["result"]["voices"] = data["voices"]
+        s["options"].update(data.get("options") or {})
+    j.mutate(f)
+    return {"ok": True}
+
+
+@app.post("/api/story/{jid}/run")
+def story_run(jid: str, data: dict = Body(...)):
+    """data: {stages: ["sheets","images",...], only: [ids or scene numbers]}"""
+    j = _job(jid)
+    _busy(j)
+    stages = [s for s in data.get("stages", []) if s in story.STAGES]
+    if not stages:
+        raise HTTPException(400, "stage မရွေးရသေးပါ")
+    if "write" in stages and len(stages) == 1:
+        j.mutate(lambda s: s["options"].update(data.get("options") or {}))
+    jobs.run(j, stages[0], story.run_stages, stages, data.get("only"), done_status="ready")
+    return {"ok": True}
+
+
+@app.post("/api/story/{jid}/upload/{kind}/{key}")
+async def story_upload(jid: str, kind: str, key: str, file: UploadFile = File(...)):
+    """Replace a character sheet / scene image / scene clip with your own (e.g. a Google Flow clip)."""
+    j = _job(jid)
+    _busy(j)
+    data = await file.read()
+    if kind == "sheet":
+        p = j.dir / "sheets" / f"{key}.png"; field = "sheets"
+    elif kind == "image":
+        p = j.dir / "images" / f"s{int(key):02d}.png"; field = "images"
+    elif kind == "clip":
+        p = j.dir / "clips" / f"s{int(key):02d}.mp4"; field = "clips"
+    else:
+        raise HTTPException(400)
+    p.parent.mkdir(exist_ok=True)
+    if kind in ("sheet", "image"):
+        from io import BytesIO
+        from PIL import Image
+        Image.open(BytesIO(data)).convert("RGB").save(p)
+    else:
+        tmp = p.with_suffix(".upload")
+        tmp.write_bytes(data)
+        from .pipeline.media import run
+        run(["-i", tmp, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-c:a", "aac", p])
+        tmp.unlink()
+    j.mutate(lambda s: s["result"].setdefault(field, {}).__setitem__(str(key), j.url(p)))
+    return {"ok": True}
+
+
+@app.exception_handler(Exception)
+async def errors(request, exc):
+    return JSONResponse({"detail": str(exc)[:500]}, status_code=500)

@@ -1,0 +1,104 @@
+"""Tiny file-based job store. Each job = data/jobs/<id>/job.json + its files."""
+import json
+import threading
+import time
+import traceback
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+
+from . import config
+
+_pool = ThreadPoolExecutor(max_workers=3)
+_locks = {}
+_glock = threading.Lock()
+
+
+def _lock(jid):
+    with _glock:
+        return _locks.setdefault(jid, threading.RLock())
+
+
+class Job:
+    def __init__(self, jid):
+        self.id = jid
+        self.dir = config.JOBS_DIR / jid
+        self.path = self.dir / "job.json"
+
+    # ---- state ----
+    def load(self):
+        with _lock(self.id):
+            return json.loads(self.path.read_text(encoding="utf-8"))
+
+    def save(self, state):
+        with _lock(self.id):
+            state["updated"] = time.time()
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.replace(self.path)
+
+    def update(self, **kw):
+        with _lock(self.id):
+            s = self.load()
+            s.update(kw)
+            self.save(s)
+            return s
+
+    def mutate(self, fn):
+        with _lock(self.id):
+            s = self.load()
+            fn(s)
+            self.save(s)
+            return s
+
+    def log(self, msg):
+        def f(s):
+            s.setdefault("log", []).append({"t": time.time(), "msg": msg})
+            s["log"] = s["log"][-200:]
+            s["message"] = msg
+        self.mutate(f)
+
+    def url(self, path):
+        rel = path.relative_to(self.dir).as_posix() if hasattr(path, "relative_to") else path
+        return f"/files/{self.id}/{rel}?v={int(time.time())}"
+
+
+def create(kind, title, options):
+    jid = time.strftime("%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
+    job = Job(jid)
+    job.dir.mkdir(parents=True)
+    job.save({"id": jid, "kind": kind, "title": title, "status": "queued", "stage": "",
+              "message": "", "options": options, "created": time.time(), "log": [], "result": {}})
+    return job
+
+
+def get(jid):
+    j = Job(jid)
+    if not j.path.exists():
+        raise KeyError(jid)
+    return j
+
+
+def list_all():
+    out = []
+    for p in sorted(config.JOBS_DIR.glob("*/job.json"), reverse=True)[:100]:
+        try:
+            s = json.loads(p.read_text(encoding="utf-8"))
+            out.append({k: s.get(k) for k in ("id", "kind", "title", "status", "stage", "message", "created")})
+        except Exception:
+            pass
+    return out
+
+
+def run(job, stage, fn, *args, done_status="done"):
+    """Run fn(job, *args) in background with status bookkeeping."""
+    job.update(status="running", stage=stage, error=None)
+
+    def wrapper():
+        try:
+            result_status = fn(job, *args)
+            job.update(status=result_status or done_status)
+        except Exception as e:  # noqa
+            traceback.print_exc()
+            job.log(f"❌ အမှား: {e}")
+            job.update(status="error", error=str(e)[:1500])
+    _pool.submit(wrapper)

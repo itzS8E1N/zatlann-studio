@@ -1,0 +1,31 @@
+services:
+  studio:
+    build: .
+    container_name: ttkcl-studio
+    restart: always
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    # only Caddy talks to the app; it is not open to the internet directly
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2
+    container_name: ttkcl-caddy
+    restart: always
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - studio
+
+volumes:
+  caddy_data:
+  caddy_config:

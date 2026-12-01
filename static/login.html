@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TTKCL Studio — Login</title>
+<script>
+try {
+  var d = document.documentElement;
+  d.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  d.dataset.lang = localStorage.getItem("lang") || "my";
+} catch (e) { document.documentElement.dataset.theme = "light"; }
+</script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon/180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TTKCL">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  body { display: grid; place-items: center; min-height: 100vh; padding: 20px; }
+  .login { width: min(400px, 100%); text-align: center; }
+  .login .mark { width: 64px; height: 64px; border-radius: 20px; margin: 4px auto 16px; background: var(--accent);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 14px 30px -12px var(--accent); display: grid; place-items: center; }
+  .login .mark svg { width: 26px; height: 26px; fill: #fff; margin-left: 4px; }
+  .login h2 { font-size: 24px; margin-bottom: 4px; }
+  .login form { margin-top: 18px; text-align: left; }
+  .login input { font-size: 16px; padding: 13px 14px; }
+  .err { color: var(--bad); font-size: 13.5px; min-height: 20px; margin: 8px 2px 0; }
+  .login .lang { margin-top: 14px; font-size: 13px; color: var(--mute); background: none; border: 0; box-shadow: none; }
+  .shake { animation: shake .4s; }
+  @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+</style>
+</head>
+<body>
+<div class="card glass login" id="box">
+  <div class="mark"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></div>
+  <h2>TTKCL Studio</h2>
+  <p class="small" id="sub"></p>
+  <form id="f">
+    <label><span id="pwl"></span><input type="password" id="pw" autocomplete="current-password" autofocus></label>
+    <button class="big" id="go" type="submit"></button>
+    <p class="err" id="err"></p>
+  </form>
+  <button class="lang" id="lang" type="button"></button>
+</div>
+<script>
+{
+  const T = {
+    my: { sub: "Password ထည့်ပြီး ဝင်ပါ", pwl: "Password", go: "ဝင်မယ်", bad: "Password မှားနေတယ်", net: "Server နဲ့ ချိတ်မရဘူး — ပြန်ကြိုးစားပါ", lang: "English" },
+    en: { sub: "Enter your password to continue", pwl: "Password", go: "Log in", bad: "Wrong password", net: "Can't reach the server — try again", lang: "မြန်မာ" },
+  };
+  let lang = document.documentElement.dataset.lang === "en" ? "en" : "my";
+  const $ = (s) => document.querySelector(s);
+  const paint = () => { const t = T[lang]; $("#sub").textContent = t.sub; $("#pwl").textContent = t.pwl; $("#go").textContent = t.go; $("#lang").textContent = t.lang; document.documentElement.lang = lang; };
+  paint();
+  $("#lang").onclick = () => { lang = lang === "en" ? "my" : "en"; try { localStorage.setItem("lang", lang); } catch (e) {} paint(); };
+  $("#f").onsubmit = async (e) => {
+    e.preventDefault();
+    $("#go").disabled = true; $("#err").textContent = "";
+    try {
+      const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: $("#pw").value }) });
+      if (r.ok) { location.replace("/"); return; }
+      $("#err").textContent = T[lang].bad;
+      $("#box").classList.remove("shake"); void $("#box").offsetWidth; $("#box").classList.add("shake");
+      $("#pw").select();
+    } catch (er) { $("#err").textContent = T[lang].net; }
+    $("#go").disabled = false;
+  };
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon/180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TTKCL">
+<meta name="theme-color" content="#EDEFF3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E0F12" media="(prefers-color-scheme: dark)">
+<title>TTKCL Studio</title>
+<script>
+try {
+  var d = document.documentElement;
+  d.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  d.dataset.lang = localStorage.getItem("lang") || "my";
+} catch (e) { document.documentElement.dataset.theme = "light"; }
+</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot" id="hdrDot"></span><img id="hdrLogo" alt=""><span>TTKCL Studio</span></div>
+  <div class="seg-ctl glass" id="langCtl" role="radiogroup" aria-label="Language">
+    <span class="seg-ind"></span>
+    <button data-lang="my" role="radio">မြန်မာ</button>
+    <button data-lang="en" role="radio">EN</button>
+  </div>
+  <button class="theme-switch" id="themeBtn" role="switch" aria-label="Dark mode">
+    <span class="knob">
+      <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+      <svg class="moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+    </span>
+  </button>
+</header>
+<div id="banner"></div>
+
+<main>
+<!-- ================= Function 1 ================= -->
+<section id="tab-recap" class="tab on">
+  <div class="card glass hero">
+    <h2 data-en="Send a video link">Video link ပို့လိုက်ပါ</h2>
+    <p class="sub" data-en="Download → check TikTok → Burmese recap → voice + subtitles + logo">ဒေါင်း → TikTok မှာ စစ် → မြန်မာလို recap → အသံ + စာတန်း + logo နဲ့ ထုတ်ပေးမယ်</p>
+    <div class="linkbox">
+      <input id="rUrl" placeholder="TikTok / YouTube / Douyin / Facebook link" autocomplete="off">
+      <button class="go" id="rStart" data-en="Start">စလုပ်မယ်</button>
+    </div>
+    <label class="filepick"><input type="file" id="rFile" accept="video/*"><span id="rFileName"></span></label>
+    <div class="grid" style="margin-top:18px">
+      <label><span data-en="Style">ပုံစံ</span>
+        <select id="rMode">
+          <option value="recap" data-en="Recap — retell in my own words">Recap — ကိုယ်ပိုင်စကားနဲ့ ပြန်ပြော</option>
+          <option value="translate" data-en="Dub — translated voice">Dub — ဘာသာပြန် အသံ</option>
+        </select></label>
+      <label><span data-en="Voice">အသံ</span> <span class="voicebox"><select id="rVoice" class="voiceSel"></select><button class="mini play" data-preview="rVoice" aria-label="Play">▶</button></span></label>
+    </div>
+    <details class="opts">
+      <summary data-en="More settings">အသေးစိတ် ဆက်တင်</summary>
+      <div class="optbody">
+        <div class="grid">
+          <label><span data-en="Tone">လေသံ</span>
+            <select id="rTone">
+              <option value="exciting, friendly" data-en="Exciting">စိတ်လှုပ်ရှားဖွယ်</option>
+              <option value="funny, playful" data-en="Funny">ဟာသ</option>
+              <option value="calm, informative documentary" data-en="Documentary">မှတ်တမ်းရုပ်ရှင် ပုံစံ</option>
+              <option value="dramatic, emotional" data-en="Dramatic / emotional">ဒရာမာ / ခံစားချက်</option>
+            </select></label>
+          <label><span data-en="Background music">Background music</span> <select id="rMusic" class="musicSel"></select></label>
+        </div>
+        <div class="checks">
+          <label><span data-en="Check if already posted in Burmese on TikTok">TikTok မှာ မြန်မာလို တင်ပြီးသားလား စစ်</span><input type="checkbox" id="rCheck" checked></label>
+          <label><span data-en="Show the script first (editable)">Script ကို အရင်ပြ (ပြင်လို့ရ)</span><input type="checkbox" id="rReview" checked></label>
+          <label><span data-en="Auto-blur text in the video">Video ထဲက စာတွေ auto blur</span><input type="checkbox" id="rBlur" checked></label>
+          <label><span data-en="Blur the bottom caption area">အောက်ခြေ စာတန်းနေရာ blur</span><input type="checkbox" id="rBlurBottom"></label>
+          <label><span data-en="Burmese subtitles">မြန်မာစာတန်းထိုး</span><input type="checkbox" id="rSubs" checked></label>
+          <label><span data-en="Title in first 3 seconds">ခေါင်းစဉ် (ပထမ ၃ စက္ကန့်)</span><input type="checkbox" id="rHook" checked></label>
+          <label><span data-en="Add logo">Logo ထည့်</span><input type="checkbox" id="rLogo" checked></label>
+        </div>
+        <div class="grid">
+          <label><span data-en="Original audio">မူရင်းအသံ</span> <b class="rv"></b><input type="range" id="rOrig" min="0" max="1" step="0.05" value="0.12"></label>
+          <label><span data-en="Music volume">Music အသံ</span> <b class="rv"></b><input type="range" id="rMusicVol" min="0" max="0.5" step="0.02" value="0.08"></label>
+          <label><span data-en="Subtitle size">စာလုံးအရွယ်</span> <b class="rv"></b><input type="range" id="rFont" min="44" max="90" step="2" value="62"></label>
+        </div>
+      </div>
+    </details>
+  </div>
+  <div id="recapView"></div>
+</section>
+
+<!-- ================= Function 2 ================= -->
+<section id="tab-story" class="tab">
+  <div class="card glass hero">
+    <h2 data-en="New AI story">AI ဇာတ်လမ်းအသစ်</h2>
+    <p class="sub" data-en="Story → characters → scene images → animation → voices → video">ဇာတ်လမ်း → ဇာတ်ကောင် → scene ပုံ → animation → အသံ → video</p>
+    <label><span data-en="Story idea (optional — AI will invent one)">ဇာတ်လမ်း idea (မထည့်လည်းရ — AI က အသစ်တွေးပေးမယ်)</span>
+      <textarea id="sIdea" rows="3" placeholder="ဥပမာ — လောဘကြီးတဲ့ မိန်းမနဲ့ ရိုးသားတဲ့ ယောက်ျား၊ ရွှေလိပ်လေး..." data-en-ph="e.g. a greedy wife, an honest husband and a golden turtle..."></textarea></label>
+    <div class="grid">
+      <label><span data-en="Genre">အမျိုးအစား</span>
+        <select id="sPreset">
+          <option value="fruit" data-en="🍓 Fruit drama">🍓 အသီး ဇာတ်လမ်း (ဒရာမာ)</option>
+          <option value="moral" data-en="🐢 Fable / moral">🐢 ပုံပြင် / သင်ခန်းစာ</option>
+          <option value="vegetable" data-en="🥕 Vegetable Pixar">🥕 ဟင်းသီးဟင်းရွက် Pixar</option>
+          <option value="military_comedy" data-en="🪖 Soldier comedy">🪖 စစ်သားဟာသ</option>
+          <option value="horror" data-en="👻 Horror (realistic)">👻 သရဲ (လူအစစ်ပုံစံ)</option>
+          <option value="romance" data-en="💕 Romance (realistic)">💕 အချစ် (လူအစစ်ပုံစံ)</option>
+          <option value="history" data-en="🏯 Myanmar history">🏯 မြန်မာ့ရာဇဝင်</option>
+        </select></label>
+      <label><span data-en="Number of scenes">Scene အရေအတွက်</span> <input type="number" id="sScenes" min="3" max="15" value="9"></label>
+      <label><span data-en="Seconds per scene">Scene တစ်ခု (စက္ကန့်)</span> <input type="number" id="sSec" min="4" max="10" value="8"></label>
+    </div>
+    <details class="opts">
+      <summary data-en="Continue a series">ဆက်တွဲ အပိုင်း လုပ်မယ်</summary>
+      <div class="optbody"><label><span data-en="Summary of previous parts">အရင်အပိုင်း အကျဉ်း</span>
+        <textarea id="sPrev" rows="3" placeholder="အပိုင်း ၁–၃ မှာ ဖြစ်ခဲ့တာ..." data-en-ph="What happened in parts 1–3..."></textarea></label></div>
+    </details>
+    <button class="big" id="sStart" data-en="Write the story">ဇာတ်လမ်း ရေးမယ်</button>
+  </div>
+  <div id="storyView"></div>
+</section>
+
+<!-- ================= Jobs ================= -->
+<section id="tab-jobs" class="tab">
+  <div class="card glass"><h2 data-en="Your projects">လုပ်ခဲ့တဲ့ အလုပ်များ</h2><div id="jobList"></div></div>
+</section>
+
+<!-- ================= Settings ================= -->
+<section id="tab-settings" class="tab">
+  <div class="card glass">
+    <h2>Logo</h2>
+    <div class="logoPrev"><img id="logoImg" alt=""></div>
+    <label class="filepick"><input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp"><span data-en="Upload logo (transparent PNG is best)">Logo တင်မယ် (နောက်ခံ ဖောက်ထွင်း PNG အကောင်းဆုံး)</span></label>
+    <div class="grid">
+      <label><span data-en="Position">နေရာ</span> <select id="logoPos">
+        <option value="tr" data-en="Top right">ညာဘက် အပေါ်</option><option value="tl" data-en="Top left">ဘယ်ဘက် အပေါ်</option>
+        <option value="br" data-en="Bottom right">ညာဘက် အောက်</option><option value="bl" data-en="Bottom left">ဘယ်ဘက် အောက်</option></select></label>
+      <label><span data-en="Size (px)">အရွယ် (px)</span> <input type="number" id="logoWidth" min="80" max="600" value="220"></label>
+      <label><span data-en="Opacity">မှိန်/လင်း</span> <b class="rv"></b><input type="range" id="logoOpacity" min="0.3" max="1" step="0.05" value="0.92"></label>
+      <label><span data-en="Default voice">Default အသံ</span> <select id="defVoice" class="voiceSel"></select></label>
+    </div>
+    <button class="big" id="saveSettings" data-en="Save">သိမ်းမယ်</button>
+  </div>
+  <div class="card glass">
+    <h2>Background music</h2>
+    <label class="filepick"><input type="file" id="musicFile" accept="audio/*"><span data-en="Upload music">Music တင်မယ်</span></label>
+    <ul id="musicList" class="small"></ul>
+  </div>
+  <div class="card glass">
+    <h2 data-en="Listen to the voices">အသံ နမူနာ နားထောင်</h2>
+    <textarea id="pvText" rows="2">ကိုအာလူးက လိပ်လေးကို ပင်လယ်ထဲ ပြန်လွှတ်ပေးလိုက်တယ်။ ဘာဖြစ်မလဲ ဆက်ကြည့်ကြရအောင်။</textarea>
+    <div id="voiceGrid" class="voiceGrid"></div>
+  </div>
+  <div class="card glass"><h2>System</h2><pre id="sysInfo" class="small"></pre>
+    <div class="btns"><button class="danger" id="logoutBtn" data-en="Log out">ထွက်မယ်</button></div></div>
+</section>
+</main>
+
+<!-- ================= floating tab bar ================= -->
+<nav class="tabbar glass" id="tabbar">
+  <span class="tab-ind"></span>
+  <button data-tab="recap" class="on">
+    <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3.5"/><path class="fill" d="M10.2 9.3v5.4l4.6-2.7z"/></svg>
+    <span data-en="Recap">Recap</span></button>
+  <button data-tab="story">
+    <svg viewBox="0 0 24 24"><path d="M11 3.5l1.9 4.9 4.9 1.9-4.9 1.9L11 17.1l-1.9-4.9-4.9-1.9 4.9-1.9z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
+    <span data-en="AI Story">AI ဇာတ်လမ်း</span></button>
+  <button data-tab="jobs">
+    <svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
+    <span data-en="Projects">အလုပ်များ</span></button>
+  <button data-tab="settings">
+    <svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>
+    <span data-en="Settings">Settings</span></button>
+</nav>
+<audio id="player"></audio>
+<script src="/static/app.js"></script>
+</body>
+</html>

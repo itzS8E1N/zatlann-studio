@@ -1,0 +1,114 @@
+"""Prompt templates. Burmese output = spoken style (ပြောစကား), never literary (၏ / သည် / ၌)."""
+
+BURMESE_STYLE = (
+    "Burmese must be natural everyday SPOKEN Myanmar (ပြောစကား) like a popular Myanmar TikTok creator — "
+    "never literary/book style (do not use ၏, သည်, ၌, ၍, သော). Use Unicode Burmese, not Zawgyi. "
+    "Keep sentences short and easy to read as subtitles; put spaces between phrases."
+)
+
+TRANSCRIBE = """You are a professional transcriber and Burmese translator.
+Listen to this video's audio. Video title: "{title}". Duration: {duration:.1f}s.
+Transcribe every spoken line with accurate timestamps (seconds), then translate each line into Burmese.
+{style}
+Return JSON:
+{{"language": "<detected language>", "has_speech": true/false,
+  "segments": [{{"start": 0.0, "end": 2.4, "text": "<original words>", "my": "<Burmese translation>"}}]}}
+If there is no speech (only music/sfx), return has_speech=false and segments=[]."""
+
+KEYWORDS = """A Myanmar TikTok creator wants to re-tell this video in Burmese. Before working, he must check whether
+other Myanmar creators already posted it, and find the full original source.
+Title: {title}
+Uploader: {uploader}
+Description: {description}
+Transcript (start): {transcript}
+The attached frames are from the video.
+Return JSON:
+{{"summary_my": "<2 sentence Burmese summary of what happens>",
+  "my": ["<3 short Burmese search phrases a Myanmar creator would use as a title for this video>"],
+  "en": ["<3 short English search phrases to find this exact video/movie/clip; include the movie/show name if recognizable>"],
+  "zh": ["<2 short Chinese search phrases for Douyin/Bilibili>"],
+  "source_guess": "<name of the movie/show/channel if you recognize it, else empty>"}}"""
+
+RECAP = """You write Burmese voice-over scripts for a Myanmar TikTok recap channel.
+Video duration: {duration:.1f}s. Title: "{title}".
+Frames (with their timestamps in seconds) are attached in order. Original transcript with Burmese translation:
+{transcript}
+
+Task: write a {mode_text}
+Rules:
+- Segments must follow the video timeline; each segment = {{"start", "end", "text"}} in seconds within 0–{duration:.1f}.
+- A segment's text must be speakable inside its time slot: about 9 Burmese characters per second
+  (e.g. 4 seconds → max ~36 characters). Leave small gaps; do not overlap segments.
+- First segment (0–3s) = strong HOOK that makes people keep watching.
+- Last segment = short call to action (follow / comment) if time allows.
+- {style}
+- Tone: {tone}
+Also write TikTok metadata.
+Return JSON:
+{{"segments": [{{"start": 0.0, "end": 3.0, "text": "..."}}],
+  "title_my": "<catchy Burmese title, <= 40 chars>",
+  "caption": "<Burmese caption with 1 emoji + 5 hashtags e.g. #fyp #recap ...>",
+  "thumbnail_prompt": "<English prompt for a 9:16 Commercial Photomontage & High-Contrast Infographic Style cover, with the exact Burmese title text in the upper-middle area>"}}"""
+
+MODE_TEXT = {
+    "recap": "fresh Burmese RECAP narration that tells the story of the video in your own words "
+             "(explain what is happening and why it matters, add excitement) — not a word-by-word translation.",
+    "translate": "Burmese DUB: translate what the speakers say, naturally, keeping the meaning and timing.",
+}
+
+TEXT_REGIONS = """These are frames from a video (timestamps in seconds shown before each frame).
+Find every piece of OVERLAID text: burned-in subtitles/captions, titles, channel names, watermarks, logos with text,
+stickers with words. Ignore natural text that is part of the real scene unless it is large and distracting.
+For each text area return its bounding box on the frame as box_2d = [ymin, xmin, ymax, xmax] normalized 0–1000,
+and the time range it is visible (use the frame timestamps).
+Return JSON: {{"regions": [{{"box_2d": [0,0,0,0], "start": 0.0, "end": 0.0, "kind": "subtitle|title|watermark|other", "text": "..."}}]}}
+Return {{"regions": []}} if there is no overlaid text."""
+
+# ------------------------------------------------------------------ AI story
+
+STORY_PRESETS = {
+    "fruit": "Anthropomorphic FRUIT characters (humanoid bodies, fruit heads with expressive human faces), 3D Pixar-style, "
+             "emotional family/romance/betrayal drama like Chinese/Korean short dramas. Name characters after their fruit "
+             "(e.g. ကိုသရက်, မငှက်ပျော, ကိုအာလူး).",
+    "vegetable": "Anthropomorphic VEGETABLE characters in a cozy Pixar-style universe, heartwarming emotional story "
+                 "(Intro → Relationship → Conflict → Emotion → Separation → Struggle → Hope → Resolution → Ending).",
+    "military_comedy": "Cartoonish fruit/vegetable SOLDIER comedy — training camp gags; no real weapons "
+                       "(use giant carrots, rubber sticks, water balloons).",
+    "horror": "Realistic HUMAN horror short drama, Myanmar setting, fear rising slowly each scene, end on a cliffhanger. "
+              "No gore/blood.",
+    "romance": "Realistic HUMAN romantic drama, every story fresh, last scene = romantic cliffhanger (not a kiss/wedding).",
+    "history": "Myanmar HISTORY story (Bagan, Anawrahta, Bayinnaung …) with era-accurate costume & architecture, no modern items.",
+    "moral": "Fable with a clear moral lesson (greed, honesty, kindness), fruit/animal characters, Pixar style.",
+}
+
+STORY = """You are the head writer of a Myanmar TikTok channel "TTKCL'S AI WORLD" that posts AI-animated short dramas.
+Write ONE complete new episode as a production package.
+
+Style/genre: {preset}
+Idea from the owner (may be empty): {idea}
+Previous episodes summary (continue the story if given, keep the same characters): {previous}
+Number of scenes: {scenes}  (each scene is one {sec}-second video clip)
+
+Rules:
+- Original story and ORIGINAL character designs: give each character a distinctive, memorable look (specific colors,
+  outfit, accessories) so the channel does not look like other AI channels.
+- Scene 1 is a strong hook. Strong emotions (betrayal, sacrifice, heartbreak, comedy). End with a moral or a cliffhanger.
+- Policy-safe for video AI: no violence, weapons, blood, politics, sexual content. Show emotion through acting.
+- 1–2 characters speak in each scene; each scene's dialogue must fit in ~{sec} seconds (max ~2 short lines,
+  ~70 Burmese characters total).
+- Image/video prompts in ENGLISH; dialogue, names, title, screen text in BURMESE. {style}
+- In each video prompt describe camera motion, character actions AND how the listening characters react.
+  Video prompts must say: "No speech, no text; only ambient sound effects." (voices are added later).
+- Every image prompt must start with: "3D Pixar-style animation, vertical 9:16. STRICTLY follow the attached character sheets."
+  (for realistic genres use "Cinematic realistic film still, vertical 9:16. STRICTLY follow the attached character sheets.")
+
+Return JSON:
+{{"title_my": "...", "summary_my": "<3 sentence Burmese summary>",
+  "characters": [{{"id": "c1", "name_my": "...", "gender": "male|female", "age": "child|young|adult|old",
+                   "design_en": "<full visual description>",
+                   "sheet_prompt": "A 360-degree turnaround character design sheet, full body, front / side / back views. <design>. <style>, neutral lighting, clean white background."}}],
+  "scenes": [{{"n": 1, "characters": ["c1","c2"], "image_prompt": "...", "video_prompt": "...",
+               "dialogue": [{{"speaker": "c1", "text": "<Burmese>", "emotion": "<english: angry/sad/whisper…>"}}],
+               "screen_text": "<optional short Burmese on-screen text (hook / ending), else empty>"}}],
+  "thumbnail_prompt": "<English 9:16 poster prompt with the exact Burmese title in upper-middle area>",
+  "caption": "<Burmese caption + emoji + #fyp #aicontent #aicreation #ai …>"}}"""

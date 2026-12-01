@@ -1,0 +1,13 @@
+# Caddy gets a free HTTPS certificate (Let's Encrypt) for DOMAIN automatically.
+{$DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 2GB
+	}
+	reverse_proxy studio:8000 {
+		transport http {
+			read_timeout 30m
+			write_timeout 30m
+		}
+	}
+}

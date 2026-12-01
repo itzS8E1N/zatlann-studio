@@ -1,0 +1,476 @@
+// TTKCL Studio front-end (vanilla JS) — Burmese / English, light / dark, liquid tab bar
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+let CFG = null;
+const state = { recapJob: null, storyJob: null, timers: {} };
+
+// ================= language =================
+let LANG = document.documentElement.dataset.lang || "my";
+const L = (my, en) => (LANG === "en" ? en : my);
+
+// server log / error messages → English
+const MSG = [
+  [/^⬇️ video ဒေါင်းနေတယ်\.\.\.$/, "⬇️ Downloading video..."],
+  [/^✅ ဒေါင်းပြီး \((\d+) စက္ကန့်\)$/, "✅ Downloaded ($1 s)"],
+  [/^📝 Transcript လုပ်ပြီး မြန်မာလို ပြန်နေတယ်\.\.\.$/, "📝 Transcribing and translating to Burmese..."],
+  [/^✅ စကားပြော (\d+) ကြောင်း ရပြီ$/, "✅ Got $1 spoken lines"],
+  [/^🔎 TikTok မှာ မြန်မာလို တင်ပြီးသားလား ရှာနေတယ်\.\.\.$/, "🔎 Checking TikTok for Burmese versions..."],
+  [/^🔎 မူရင်း source \(YouTube\/Bilibili\) ရှာနေတယ်\.\.\.$/, "🔎 Looking for the original source (YouTube/Bilibili)..."],
+  [/^⚠️ မြန်မာလို တင်ပြီးသား ဖြစ်နိုင်တဲ့ video (\d+) ခု တွေ့တယ် — ရွေးပေးပါ$/, "⚠️ Found $1 videos that may already be posted in Burmese — please choose"],
+  [/^⚠️ TikTok ကို အလိုအလျောက် မစစ်နိုင်ပါ — link တွေနဲ့ စစ်ပြီး ရွေးပေးပါ$/, "⚠️ Couldn't check TikTok automatically — check with the links and choose"],
+  [/^✅ မြန်မာလို တင်ထားတာ မတွေ့ဘူး — ဆက်လုပ်မယ်$/, "✅ No Burmese version found — continuing"],
+  [/^✍️ မြန်မာ script ရေးနေတယ်\.\.\.$/, "✍️ Writing the Burmese script..."],
+  [/^✅ script ရပြီ \((\d+) ပိုင်း\)$/, "✅ Script ready ($1 parts)"],
+  [/^👀 script ကို စစ်ပြီး ပြင်ချင်တာပြင်၊ ပြီးရင် 'ဆက်လုပ်' နှိပ်ပါ$/, "👀 Check the script, edit what you want, then press Continue"],
+  [/^🎙️ အသံသွင်းနေတယ် \((.+)\)\.\.\.$/, "🎙️ Recording voice ($1)..."],
+  [/^✅ အသံ ရပြီ$/, "✅ Voice ready"],
+  [/^🔤 video ထဲက စာတွေ ရှာနေတယ်\.\.\.$/, "🔤 Finding text in the video..."],
+  [/^✅ blur လုပ်မယ့်နေရာ (\d+) ခု$/, "✅ $1 areas to blur"],
+  [/^🎬 video ထုတ်နေတယ် \(blur \+ မြန်မာစာတန်း \+ logo\)\.\.\.$/, "🎬 Rendering (blur + Burmese subtitles + logo)..."],
+  [/^🎉 ပြီးပါပြီ! Download လုပ်လို့ရပြီ$/, "🎉 Done! Ready to download"],
+  [/^🎉 ပြီးပါပြီ! \((\d+) စက္ကန့်\)$/, "🎉 Done! ($1 s)"],
+  [/^⏹️ ရပ်လိုက်ပြီ$/, "⏹️ Stopped"],
+  [/^⬇️ မူရင်း source ကို ဒေါင်းနေတယ်: (.+)$/, "⬇️ Downloading the original source: $1"],
+  [/^✍️ ဇာတ်လမ်း ရေးနေတယ်\.\.\.$/, "✍️ Writing the story..."],
+  [/^✅ ဇာတ်လမ်း ရပြီ: (.*) — ဇာတ်ကောင် (\d+)၊ scene (\d+)$/, "✅ Story ready: $1 — $2 characters, $3 scenes"],
+  [/^🎨 Character sheet: (.+)$/, "🎨 Character sheet: $1"],
+  [/^✅ Character sheet တွေ ရပြီ — မကြိုက်တာ ပြန်ထုတ်လို့ရတယ်$/, "✅ Character sheets ready — regenerate any you don't like"],
+  [/^🖼️ Scene (\d+) ပုံ ထုတ်နေတယ်\.\.\.$/, "🖼️ Making scene $1 image..."],
+  [/^✅ Scene ပုံတွေ ရပြီ$/, "✅ Scene images ready"],
+  [/^🎞️ Scene (\d+) animation လုပ်နေတယ်\.\.\.$/, "🎞️ Animating scene $1..."],
+  [/^video ထုတ်နေဆဲ\.\.\. (\d+)s$/, "Still making video... $1s"],
+  [/^✅ Animation တွေ ရပြီ$/, "✅ Animations ready"],
+  [/^🎙️ Scene (\d+) အသံ သွင်းနေတယ်\.\.\.$/, "🎙️ Recording scene $1 voices..."],
+  [/^✅ အသံတွေ ရပြီ$/, "✅ Voices ready"],
+  [/^🎬 Scene (\d+) ပေါင်းနေတယ်\.\.\.$/, "🎬 Joining scene $1..."],
+  [/^🎬 စာတန်း \+ logo \+ music ထည့်ပြီး ထုတ်နေတယ်\.\.\.$/, "🎬 Adding subtitles + logo + music and rendering..."],
+  [/^❌ အမှား: /, "❌ Error: "],
+  [/Gemini API key မထည့်ရသေးပါ/, "Gemini API key not set"],
+  [/^video ဒေါင်းလို့ မရပါ/, "Couldn't download the video"],
+  [/^Scene (\d+) ပုံ မရှိသေးပါ/, "Scene $1 has no image yet"],
+  [/^Scene (\d+) video မရှိသေးပါ \(Animation လုပ်ပါ သို့ Flow clip upload တင်ပါ\)/, "Scene $1 has no video yet (animate it or upload a Flow clip)"],
+  [/ပုံ မထွက်ပါ — prompt ကို policy လွတ်အောင် ပြင်ကြည့်ပါ/, "No image came out — edit the prompt to pass the policy"],
+  [/video မထွက်ပါ:/, "No video came out:"],
+  [/prompt ကို policy လွတ်အောင် ပြင်ပါ/, "edit the prompt to pass the policy"],
+  [/limit ပြည့်သွားပြီ/, "hit its limit"],
+  [/^job မရှိပါ$/, "Project not found"],
+  [/^အလုပ်လုပ်နေဆဲ — ခဏစောင့်ပါ$/, "Still working — please wait"],
+  [/^video link ထည့်ပါ$/, "Paste a video link"],
+  [/^stage မရွေးရသေးပါ$/, "No step selected"],
+  [/^login လိုတယ်$/, "Please log in"],
+];
+const tr = (s) => { if (LANG !== "en" || !s) return s ?? ""; let o = String(s); for (const [re, en] of MSG) o = o.replace(re, en); return o; };
+
+function applyLang() {
+  document.documentElement.dataset.lang = LANG;
+  document.documentElement.lang = LANG === "en" ? "en" : "my";
+  $$("[data-en]").forEach((el) => { if (el.dataset.my === undefined) el.dataset.my = el.textContent; el.textContent = LANG === "en" ? el.dataset.en : el.dataset.my; });
+  $$("[data-en-ph]").forEach((el) => { if (el.dataset.myPh === undefined) el.dataset.myPh = el.placeholder; el.placeholder = LANG === "en" ? el.dataset.enPh : el.dataset.myPh; });
+  $("#rFile").onchange({ target: $("#rFile") });
+  $$("#langCtl button").forEach((b) => b.classList.toggle("on", b.dataset.lang === LANG));
+  moveInd($("#langCtl"), $("#langCtl button.on"), false);
+  moveInd($("#tabbar"), $("#tabbar button.on"), false);
+}
+$$("#langCtl button").forEach((b) => b.onclick = () => {
+  if (LANG === b.dataset.lang) return;
+  LANG = b.dataset.lang; store.set("lang", LANG);
+  $$("#langCtl button").forEach((x) => x.classList.toggle("on", x === b));
+  moveInd($("#langCtl"), b, true);
+  applyLang(); fillConfig(); recapDirty = false; storyDirty = false; pollRecap(); pollStory(true);
+  if ($("#tab-jobs").classList.contains("on")) loadJobs();
+});
+
+function toast(msg, bad) { const b = $("#banner"); b.innerHTML = `<div style="${bad ? "color:var(--bad)" : ""}">${esc(tr(msg))}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => (b.innerHTML = ""), 6000); }
+
+async function api(path, opts = {}) {
+  const o = { ...opts };
+  if (o.json !== undefined) { o.method = o.method || "POST"; o.headers = { "Content-Type": "application/json" }; o.body = JSON.stringify(o.json); delete o.json; }
+  const r = await fetch(path, o);
+  if (r.status === 401 && !path.startsWith("/api/login")) { location.href = "/login"; throw new Error(L("Login ပြန်ဝင်ပါ", "Please log in again")); }
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m; } catch (e) {} throw new Error(m); }
+  const ct = r.headers.get("content-type") || "";
+  return ct.includes("json") ? r.json() : r;
+}
+
+// ================= theme =================
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $("#themeBtn").setAttribute("aria-checked", t === "dark");
+  store.set("theme", t);
+}
+setTheme(document.documentElement.dataset.theme || "light");
+$("#themeBtn").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+
+// ================= liquid indicator (tab bar + language pill) =================
+function moveInd(bar, btn, animate = true) {
+  if (!bar || !btn) return;
+  const ind = bar.querySelector(".tab-ind, .seg-ind");
+  const x = btn.offsetLeft, w = btn.offsetWidth;
+  if (!ind.dataset.x || !animate || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    ind.style.transition = "none";
+    ind.style.width = w + "px"; ind.style.transform = `translateX(${x}px)`;
+    ind.dataset.x = x; ind.dataset.w = w;
+    ind.offsetWidth; ind.style.transition = "";
+    return;
+  }
+  if (ind.classList.contains("seg-ind")) { ind.style.width = w + "px"; ind.style.transform = `translateX(${x}px)`; ind.dataset.x = x; return; }
+  // the lens stretches like a drop of liquid while it travels, then settles
+  const fx = +ind.dataset.x, fw = +ind.dataset.w;
+  const left = Math.min(fx, x), right = Math.max(fx + fw, x + w);
+  ind.getAnimations().forEach((a) => a.cancel());
+  ind.animate([
+    { transform: `translateX(${fx}px) scaleY(1)`, width: fw + "px" },
+    { transform: `translateX(${left}px) scaleY(.86)`, width: (right - left) + "px", offset: .45 },
+    { transform: `translateX(${x - (x - fx) * -0.04}px) scaleY(1.04)`, width: w * 1.04 + "px", offset: .8 },
+    { transform: `translateX(${x}px) scaleY(1)`, width: w + "px" },
+  ], { duration: 560, easing: "cubic-bezier(.3,.8,.3,1)" });
+  ind.style.width = w + "px"; ind.style.transform = `translateX(${x}px)`;
+  ind.dataset.x = x; ind.dataset.w = w;
+}
+window.addEventListener("resize", () => { moveInd($("#tabbar"), $("#tabbar button.on"), false); moveInd($("#langCtl"), $("#langCtl button.on"), false); });
+
+// ================= tabs =================
+const TABS = ["recap", "story", "jobs", "settings"];
+let curTab = "recap";
+$$("#tabbar button").forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+function showTab(t, animate = true) {
+  const from = TABS.indexOf(curTab), to = TABS.indexOf(t);
+  const btn = $(`#tabbar button[data-tab="${t}"]`);
+  $$("#tabbar button").forEach((x) => x.classList.toggle("on", x === btn));
+  moveInd($("#tabbar"), btn, animate);
+  $$(".tab").forEach((x) => { x.classList.remove("on", "in-left", "in-right"); });
+  const sec = $("#tab-" + t);
+  sec.classList.add("on");
+  if (animate && from !== to) { sec.offsetWidth; sec.classList.add(to > from ? "in-right" : "in-left"); }
+  if (animate) window.scrollTo({ top: 0, behavior: "smooth" });
+  curTab = t;
+  if (t === "jobs") loadJobs();
+  store.set("tab", t);
+}
+$$("input[type=range]").forEach((r) => { const f = () => { const b = r.parentElement.querySelector(".rv"); if (b) b.textContent = r.value; }; r.oninput = f; f(); });
+$("#rFile").onchange = (e) => { const f = e.target.files && e.target.files[0]; $("#rFileName").textContent = "📁 " + (f ? f.name : L("ဖုန်း/ကွန်ပျူတာထဲက video တင်မယ်", "Upload a video from your device")); };
+$("#rUrl").onkeydown = (e) => { if (e.key === "Enter") $("#rStart").click(); };
+
+// ================= config / voices =================
+const vname = (v) => (LANG === "en" ? v.name_en || v.name : v.name);
+async function loadConfig() { CFG = await api("/api/config"); fillConfig(); }
+function fillConfig() {
+  if (!CFG) return;
+  const opts = CFG.voices.map((v) => `<option value="${v.id}" ${v.ready ? "" : "disabled"}>${esc(vname(v))}${v.ready ? "" : L(" (Gemini key လို)", " (needs Gemini key)")}</option>`).join("");
+  $$(".voiceSel").forEach((s) => { const cur = s.value; s.innerHTML = opts; s.value = cur || CFG.settings.default_voice; });
+  const mus = `<option value="">${L("— မထည့် —", "— none —")}</option>` + CFG.music.map((m) => `<option>${esc(m)}</option>`).join("");
+  $$(".musicSel").forEach((s) => { const cur = s.value; s.innerHTML = mus; s.value = cur; });
+  $("#musicList").innerHTML = CFG.music.map((m) => `<li>${esc(m)}</li>`).join("") || `<li>${L("မရှိသေး", "None yet")}</li>`;
+  const st = CFG.settings;
+  $("#logoPos").value = st.logo_pos; $("#logoWidth").value = st.logo_width; $("#logoOpacity").value = st.logo_opacity; $("#logoOpacity").oninput();
+  $("#defVoice").value = st.default_voice;
+  if (CFG.has_logo) { const u = "/assets/logo.png?" + Date.now(); $("#logoImg").src = u; $("#hdrLogo").src = u; $("#hdrLogo").style.display = "block"; $("#hdrDot").style.display = "none"; }
+  $("#voiceGrid").innerHTML = CFG.voices.map((v) => `<button ${v.ready ? "" : "disabled"} data-pv="${v.id}">▶ ${esc(vname(v))}</button>`).join("");
+  $$("#voiceGrid button").forEach((b) => b.onclick = () => preview(b.dataset.pv, $("#pvText").value, b));
+  $("#sysInfo").textContent = `Gemini keys: ${CFG.gemini_keys}   Claude: ${CFG.claude ? "✅" : "—"}   ${L("Script ရေးသူ", "Script writer")}: ${CFG.text_provider}\n` +
+    `Models: ${JSON.stringify(CFG.models, null, 1)}\n` + (CFG.mock ? L("⚠️ MOCK_MODE — AI အစစ် မသုံးပါ (စမ်းသပ်ရန်)", "⚠️ MOCK_MODE — no real AI (testing)") : "");
+  if (!CFG.gemini && !CFG.mock) toast(L("⚠️ Gemini API key မထည့်ရသေးဘူး — .env ထဲ GEMINI_API_KEYS ထည့်ပါ", "⚠️ Gemini API key not set — add GEMINI_API_KEYS to .env"), true);
+}
+async function preview(voice, text, btn) {
+  const old = btn ? btn.innerHTML : ""; if (btn) btn.innerHTML = `<span class="spinner"></span>`;
+  try {
+    const r = await fetch("/api/voice-preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice, text }) });
+    if (!r.ok) throw new Error((await r.json()).detail);
+    const p = $("#player"); p.src = URL.createObjectURL(await r.blob()); p.play();
+  } catch (e) { toast(L("အသံ နမူနာ မရပါ: ", "Couldn't play the sample: ") + tr(e.message), true); }
+  if (btn) btn.innerHTML = old;
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-preview]"); if (b) preview($("#" + b.dataset.preview).value, null, b); });
+
+// ================= settings =================
+$("#saveSettings").onclick = async () => {
+  await api("/api/settings", { json: { logo_pos: $("#logoPos").value, logo_width: +$("#logoWidth").value, logo_opacity: +$("#logoOpacity").value, default_voice: $("#defVoice").value } }).catch((e) => toast(e.message, true));
+  toast(L("သိမ်းပြီးပါပြီ ✅", "Saved ✅")); loadConfig();
+};
+$("#logoFile").onchange = async (e) => { const fd = new FormData(); fd.append("file", e.target.files[0]); try { await api("/api/settings/logo", { method: "POST", body: fd }); toast(L("Logo တင်ပြီး ✅", "Logo uploaded ✅")); loadConfig(); } catch (er) { toast(er.message, true); } };
+$("#musicFile").onchange = async (e) => { const fd = new FormData(); fd.append("file", e.target.files[0]); try { await api("/api/settings/music", { method: "POST", body: fd }); toast(L("Music တင်ပြီး ✅", "Music uploaded ✅")); loadConfig(); } catch (er) { toast(er.message, true); } };
+
+// ================= jobs list =================
+async function loadJobs() {
+  const list = await api("/api/jobs").catch(() => []);
+  $("#jobList").innerHTML = `<div class="joblist">` + (list.map((j) => `<div class="j" data-id="${j.id}" data-kind="${j.kind}">
+    <span>${j.kind === "recap" ? "🎬" : "🍓"}</span><span class="t">${esc(j.title)}</span><span class="pill ${j.status}">${statusText(j.status)}</span>
+    <span class="small">${new Date(j.created * 1000).toLocaleString(LANG === "en" ? "en-GB" : "my-MM")}</span></div>`).join("") || `<p class='small'>${L("မရှိသေး", "Nothing yet")}</p>`) + `</div>`;
+  $$("#jobList .j").forEach((d) => d.onclick = () => openJob(d.dataset.id, d.dataset.kind));
+}
+function openJob(id, kind) {
+  if (kind === "recap") { state.recapJob = id; showTab("recap"); pollRecap(); }
+  else { state.storyJob = id; showTab("story"); pollStory(true); }
+  store.set(kind, id);
+}
+const statusText = (s) => ({
+  queued: L("စောင့်နေ", "Queued"), running: L("လုပ်နေတယ်", "Working"), done: L("ပြီးပြီ ✅", "Done ✅"), ready: L("အဆင်သင့်", "Ready"),
+  error: L("အမှား", "Error"), need_choice: L("ရွေးပေးပါ", "Choose"), review_script: L("Script စစ်ပါ", "Check script"), stopped: L("ရပ်ထား", "Stopped"),
+}[s] || s);
+function statusBar(s, stages, names) {
+  const idx = stages.indexOf(s.stage);
+  const steps = stages.map((st, i) => `<span class="${i < idx || s.status === "done" ? "past" : i === idx && s.status !== "done" ? "cur" : ""}">${names()[st] || st}</span>`).join("");
+  const busy = s.status === "running" || s.status === "queued";
+  return `<div class="status"><span class="pill ${s.status}">${statusText(s.status)}</span>${busy ? '<span class="spinner"></span>' : ""}<b>${esc(tr(s.message || ""))}</b></div>
+    ${stages.length ? `<div class="steps">${steps}</div>` : ""}
+    ${s.status === "error" ? `<p style="color:var(--bad)">❌ ${esc(tr(s.error))}</p>` : ""}
+    <details><summary>Log</summary><div class="log">${(s.log || []).slice().reverse().map((l) => esc(tr(l.msg))).join("<br>")}</div></details>`;
+}
+function poll(key, fn, ms = 2500) { clearTimeout(state.timers[key]); state.timers[key] = setTimeout(fn, ms); }
+
+// ================= Function 1: Recap =================
+function recapOptions() {
+  return {
+    mode: $("#rMode").value, voice: $("#rVoice").value, tone: $("#rTone").value, music: $("#rMusic").value,
+    check_duplicates: $("#rCheck").checked, review_script: $("#rReview").checked, blur_text: $("#rBlur").checked,
+    blur_bottom: $("#rBlurBottom").checked, subtitles: $("#rSubs").checked, hook_title: $("#rHook").checked, logo: $("#rLogo").checked,
+    orig_volume: +$("#rOrig").value, music_volume: +$("#rMusicVol").value, font_size: +$("#rFont").value,
+  };
+}
+$("#rStart").onclick = async () => {
+  const btn = $("#rStart"); btn.disabled = true;
+  try {
+    let r;
+    const f = $("#rFile").files[0];
+    if (f) { const fd = new FormData(); fd.append("file", f); fd.append("options", JSON.stringify(recapOptions())); r = await api("/api/recap/upload", { method: "POST", body: fd }); }
+    else r = await api("/api/recap", { json: { url: $("#rUrl").value, options: recapOptions() } });
+    state.recapJob = r.id; store.set("recap", r.id); $("#rFile").value = ""; $("#rFile").onchange({ target: $("#rFile") }); pollRecap();
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false;
+};
+const RSTAGES = ["download", "transcribe", "check", "script", "voice", "detect_text", "render"];
+const RNAMES = () => ({ download: L("ဒေါင်း", "Download"), transcribe: "Transcript", check: L("TikTok စစ်", "TikTok check"), script: L("မြန်မာ Script", "Burmese script"), voice: L("အသံ", "Voice"), detect_text: L("စာ blur", "Blur text"), render: L("ထုတ်", "Export") });
+let recapDirty = false;
+async function pollRecap() {
+  if (!state.recapJob) return;
+  let s; try { s = await api("/api/jobs/" + state.recapJob); } catch (e) { return; }
+  if (recapDirty && (s.status === "review_script" || s.status === "need_choice")) return poll("recap", pollRecap, 4000);
+  const r = s.result || {};
+  let h = `<div class="card glass"><h2>${esc(s.title)}</h2>${statusBar(s, RSTAGES, RNAMES)}</div>`;
+  if (s.status === "need_choice" && r.check) h += choiceView(r);
+  if (s.status === "review_script" && r.script) h += scriptView(s);
+  if (s.status === "done" && r.final) h += finalRecapView(s);
+  $("#recapView").innerHTML = h;
+  bindRecap(s);
+  if (["running", "queued"].includes(s.status)) poll("recap", pollRecap);
+}
+function choiceView(r) {
+  const c = r.check, kw = c.keywords || {};
+  const hits = (c.tiktok || []).slice(0, 18).map((t) => `<a href="${esc(t.url)}" target="_blank" class="${t.burmese ? "mm" : ""}">${t.burmese ? `<span class="badge">${L("မြန်မာ", "Burmese")}</span>` : ""}${esc((t.text || t.alt || t.url).slice(0, 140))}</a>`).join("");
+  const links = (c.links || []).map((l) => `<a href="${esc(l.url)}" target="_blank">🔗 ${esc(l.site)}: ${esc(l.query)}</a>`).join("");
+  const srcs = (c.sources || []).map((x) => `<div class="src">${x.thumb ? `<img src="${esc(x.thumb)}" referrerpolicy="no-referrer">` : ""}
+      <div class="t"><b>${esc(x.site)}</b> · ${esc(x.title)}<br><span class="small">${esc(x.channel || "")} ${x.duration ? "· " + Math.round(x.duration / 60) + L(" မိနစ်", " min") : ""}</span>
+      <br><a href="${esc(x.url)}" target="_blank" class="small">${L("ဖွင့်ကြည့်", "Open")}</a></div>
+      <button class="mini" data-src="${esc(x.url)}">${L("ဒါကိုသုံးမယ်", "Use this")}</button></div>`).join("");
+  return `<div class="card glass"><h2>🔎 ${L("TikTok စစ်ဆေးချက်", "TikTok check")}</h2>
+    <p>${esc(kw.summary_my || "")}</p>
+    ${c.burmese_hits ? `<p style="color:var(--warn)">⚠️ ${L(`မြန်မာလို တင်ပြီးသား ဖြစ်နိုင်တဲ့ video <b>${c.burmese_hits}</b> ခု တွေ့တယ်။`, `Found <b>${c.burmese_hits}</b> videos that may already be posted in Burmese.`)}</p>` : ""}
+    ${c.tiktok_error ? `<p class="small">ℹ️ ${esc(tr(c.tiktok_error))}</p>` : ""}
+    ${hits ? `<h3>${L("TikTok ရလဒ်", "TikTok results")}</h3><div class="tt">${hits}</div>` : ""}
+    <h3>${L("ကိုယ်တိုင် စစ်ကြည့်ရန်", "Check it yourself")}</h3><div class="tt">${links}</div>
+    ${kw.source_guess ? `<p>🎞️ ${L("မူရင်း ဖြစ်နိုင်တာ", "Possible source")}: <b>${esc(kw.source_guess)}</b></p>` : ""}
+    <h3>${L("မူရင်း Source (အစအဆုံး) — ရွေးပြီး အဲဒီကနေ လုပ်လို့ရတယ်", "Original full source — pick one to work from it")}</h3>
+    <div class="cards" style="grid-template-columns:1fr">${srcs || `<p class='small'>${L("မတွေ့ပါ — link ကိုယ်တိုင်ရှာပြီး အောက်မှာ ထည့်ပါ", "Nothing found — find the link yourself and paste it below")}</p>`}</div>
+    <div class="row"><input id="srcUrl" placeholder="${L("မူရင်း video link (ကိုယ်တိုင်ရှာတွေ့ရင်)", "Original video link (if you found it)")}"></div>
+    <div class="btns"><button class="ok" id="chContinue">▶ ${L("ဒီ video နဲ့ပဲ ဆက်လုပ်", "Continue with this video")}</button><button id="chSrc">⬇️ ${L("မူရင်း link နဲ့ လုပ်", "Use the original link")}</button><button class="danger" id="chStop">⏹ ${L("ရပ်", "Stop")}</button></div></div>`;
+}
+function scriptView(s) {
+  const sc = s.result.script;
+  return `<div class="card glass"><h2>✍️ ${L("မြန်မာ Script (ပြင်လို့ရ)", "Burmese script (editable)")}</h2>
+    <label>${L("ခေါင်းစဉ်", "Title")}<input id="scTitle" value="${esc(sc.title_my || "")}"></label>
+    <div class="seg head"><span>${L("စ (s)", "Start (s)")}</span><span>${L("ဆုံး (s)", "End (s)")}</span><span>${L("စာသား", "Text")}</span><span></span></div>
+    <div id="segs">${sc.segments.map(segRow).join("")}</div>
+    <button class="mini" id="addSeg">+ ${L("အပိုင်းထည့်", "Add part")}</button>
+    <label style="margin-top:10px">Caption<textarea id="scCaption" rows="2">${esc(sc.caption || "")}</textarea></label>
+    <div class="grid"><label>${L("အသံ", "Voice")} <span class="voicebox"><select id="scVoice" class="voiceSel">${$("#rVoice").innerHTML}</select><button class="mini" data-preview="scVoice">▶</button></span></label></div>
+    <div class="btns"><button class="ok" id="scGo">🎙️ ${L("ဆက်လုပ် (အသံ → blur → ထုတ်)", "Continue (voice → blur → export)")}</button><button id="scRe">🔄 ${L("Script ပြန်ရေး", "Rewrite script")}</button></div></div>`;
+}
+const segRow = (x) => `<div class="seg"><input type="number" step="0.1" value="${(+x.start).toFixed(1)}"><input type="number" step="0.1" value="${(+x.end).toFixed(1)}"><textarea rows="2">${esc(x.text)}</textarea><button class="mini danger" data-del>✕</button></div>`;
+function finalRecapView(s) {
+  const r = s.result, sc = r.script || {};
+  return `<div class="card glass"><h2>🎉 ${L("ပြီးပါပြီ", "Done")}</h2><div class="final">
+    <video src="${r.final}" controls playsinline poster="${r.final_thumb || ""}"></video>
+    <div class="meta"><a href="${r.final}" download="${esc((sc.title_my || "video").slice(0, 40))}.mp4"><button class="ok">⬇️ ${L("Video Download", "Download video")}</button></a>
+      <h3>${esc(sc.title_my || "")}</h3>
+      <label>Caption<textarea rows="3" id="capText">${esc(sc.caption || "")}</textarea></label><button class="mini" id="copyCap">📋 Copy</button>
+      <details><summary>${L("Cover prompt (Gemini/ChatGPT မှာ ပုံထုတ်ရန်)", "Cover prompt (make it in Gemini/ChatGPT)")}</summary><pre class="small">${esc(sc.thumbnail_prompt || "")}</pre></details>
+      <h3 style="margin-top:14px">${L("ပြန်ပြင်မယ်", "Make changes")}</h3>
+      <div class="grid"><label>${L("အသံ", "Voice")} <span class="voicebox"><select id="reVoice" class="voiceSel">${$("#rVoice").innerHTML}</select><button class="mini" data-preview="reVoice">▶</button></span></label></div>
+      <div class="btns"><button id="reVoiceGo">🎙️ ${L("အသံပြောင်းပြီး ပြန်ထုတ်", "New voice, export again")}</button><button id="reScript">✍️ ${L("Script ပြန်ပြင်", "Edit script")}</button><button id="reRender">🎬 ${L("ပြန်ထုတ် (settings အသစ်)", "Export again (new settings)")}</button></div>
+    </div></div></div>`;
+}
+function bindRecap(s) {
+  const id = s.id;
+  const go = async (path, json) => { try { await api(`/api/recap/${id}/${path}`, { json }); recapDirty = false; pollRecap(); } catch (e) { toast(e.message, true); } };
+  if ($("#chContinue")) {
+    $("#chContinue").onclick = () => go("choice", { action: "continue" });
+    $("#chStop").onclick = () => go("choice", { action: "stop" });
+    $("#chSrc").onclick = () => { const u = $("#srcUrl").value.trim(); if (!u) return toast(L("link ထည့်ပါ", "Paste a link"), true); go("choice", { action: "source", source_url: u }); };
+    $$("[data-src]").forEach((b) => b.onclick = () => go("choice", { action: "source", source_url: b.dataset.src }));
+  }
+  if ($("#segs")) {
+    $("#scVoice").value = s.options.voice;
+    $("#recapView").oninput = () => (recapDirty = true);
+    const bindDel = () => $$("#segs [data-del]").forEach((b) => b.onclick = () => { b.parentElement.remove(); recapDirty = true; });
+    bindDel();
+    $("#addSeg").onclick = () => { const last = $$("#segs .seg").pop(); const st = last ? +$$("input", last)[1].value + 0.2 : 0; $("#segs").insertAdjacentHTML("beforeend", segRow({ start: st, end: st + 3, text: "" })); bindDel(); };
+    $("#scGo").onclick = () => {
+      const segments = $$("#segs .seg").map((d) => { const i = $$("input", d); return { start: +i[0].value, end: +i[1].value, text: $("textarea", d).value }; });
+      go("script", { segments, title_my: $("#scTitle").value, caption: $("#scCaption").value, options: { voice: $("#scVoice").value } });
+    };
+    $("#scRe").onclick = () => go("rerun", { from: "script", options: { review_script: true } });
+  }
+  if ($("#reVoiceGo")) {
+    $("#reVoice").value = s.options.voice;
+    $("#copyCap").onclick = () => { navigator.clipboard.writeText($("#capText").value).then(() => toast(L("Copy ပြီး ✅", "Copied ✅")), () => {}); };
+    $("#reVoiceGo").onclick = () => go("rerun", { from: "voice", options: { voice: $("#reVoice").value } });
+    $("#reScript").onclick = () => go("rerun", { from: "script", options: { review_script: true } });
+    $("#reRender").onclick = () => go("rerun", { from: "detect_text", options: recapOptions() });
+  }
+}
+
+// ================= Function 2: AI Story =================
+$("#sStart").onclick = async () => {
+  const btn = $("#sStart"); btn.disabled = true;
+  try {
+    const r = await api("/api/story", { json: { options: { preset: $("#sPreset").value, scenes: +$("#sScenes").value, sec: +$("#sSec").value, idea: $("#sIdea").value, previous: $("#sPrev").value } } });
+    state.storyJob = r.id; store.set("story", r.id); pollStory(true);
+  } catch (e) { toast(e.message, true); }
+  btn.disabled = false;
+};
+const SSTAGES = ["write", "sheets", "images", "animate", "voices", "render"];
+const SNAMES = () => ({ write: L("ဇာတ်လမ်း", "Story"), sheets: "Character sheet", images: L("Scene ပုံ", "Scene images"), animate: "Animation", voices: L("အသံ", "Voices"), render: L("ထုတ်", "Export") });
+let storyDirty = false, lastStoryStatus = "";
+async function pollStory(force) {
+  if (!state.storyJob) return;
+  let s; try { s = await api("/api/jobs/" + state.storyJob); } catch (e) { return; }
+  const busy = ["running", "queued"].includes(s.status);
+  if ($("#storyStatus")) $("#storyStatus").innerHTML = statusBar(s, SSTAGES, SNAMES);
+  if (force || !storyDirty || (lastStoryStatus !== s.status && !busy)) { renderStory(s); storyDirty = false; }
+  else if (busy) refreshMedia(s);
+  lastStoryStatus = s.status;
+  if (busy) poll("story", () => pollStory(false));
+}
+function refreshMedia(s) {
+  const r = s.result || {};
+  $$("[data-media]").forEach((el) => {
+    const [kind, key] = el.dataset.media.split(":");
+    const url = (r[kind] || {})[key]; if (!url || el.dataset.url === url) return;
+    el.dataset.url = url;
+    el.innerHTML = kind === "clips" ? `<video src="${url}" controls playsinline muted></video>` : `<img src="${url}">`;
+  });
+}
+function renderStory(s) {
+  const r = s.result || {}, st = r.story;
+  const busy = ["running", "queued"].includes(s.status);
+  const dis = busy ? "disabled" : "";
+  let h = `<div class="card glass"><h2>${esc(s.title)}</h2><div id="storyStatus">${statusBar(s, SSTAGES, SNAMES)}</div>`;
+  if (!st) { $("#storyView").innerHTML = h + "</div>"; return; }
+  const voiceOpts = $("#rVoice").innerHTML;
+  const charOpts = st.characters.map((c) => `<option value="${c.id}">${esc(c.name_my)}</option>`).join("");
+  h += `<p>${esc(st.summary_my || "")}</p>
+    <div class="btns"><button class="ok" ${dis} data-run="sheets,images,animate,voices,render">⚡ ${L("အကုန် အစဉ်လိုက် လုပ်မယ်", "Do everything in order")}</button>
+    <button ${dis} data-run="sheets">🎨 Character sheets</button><button ${dis} data-run="images">🖼️ ${L("Scene ပုံများ", "Scene images")}</button>
+    <button ${dis} data-run="animate">🎞️ Animation</button><button ${dis} data-run="voices">🎙️ ${L("အသံ", "Voices")}</button>
+    <button ${dis} data-run="render">🎬 ${L("Video ထုတ်", "Export video")}</button><button ${dis} id="saveStory">💾 ${L("ပြင်တာ သိမ်း", "Save edits")}</button>
+    <button ${dis} data-run="write">🔄 ${L("ဇာတ်လမ်းအသစ် ပြန်ရေး", "Write a new story")}</button></div>
+    <div class="checks" style="margin-top:10px">
+      <label>${L("စာတန်း", "Subtitles")}<input type="checkbox" id="oSubs" ${s.options.subtitles !== false ? "checked" : ""}></label>
+      <label>${L("စာတန်းမှာ ပြောသူနာမည်", "Speaker name in subtitles")}<input type="checkbox" id="oNames" ${s.options.speaker_names ? "checked" : ""}></label>
+      <label>Logo<input type="checkbox" id="oLogo" ${s.options.logo !== false ? "checked" : ""}></label></div>
+    <div class="grid"><label>Music <select id="oMusic" class="musicSel">${$("#rMusic").innerHTML}</select></label>
+    <label>${L("Music အသံ", "Music volume")} <input type="range" id="oMusicVol" min="0" max="0.5" step="0.02" value="${s.options.music_volume ?? 0.1}"></label>
+    <label>${L("Video ရဲ့ နောက်ခံအသံ", "Video background sound")} <input type="range" id="oAmb" min="0" max="1" step="0.05" value="${s.options.ambient_volume ?? 0.35}"></label></div></div>`;
+  if (r.final && s.status !== "running") h += `<div class="card glass"><h2>🎉 ${L("Video ရပြီ", "Your video is ready")}</h2><div class="final"><video src="${r.final}" controls playsinline poster="${r.final_thumb || ""}"></video>
+    <div class="meta"><a href="${r.final}" download="${esc(st.title_my)}.mp4"><button class="ok">⬇️ Download</button></a>
+    <label>Caption<textarea rows="3" id="stCap">${esc(st.caption || "")}</textarea></label><button class="mini" id="stCopy">📋 Copy</button>
+    <details><summary>Thumbnail prompt</summary><pre class="small">${esc(st.thumbnail_prompt || "")}</pre></details></div></div></div>`;
+  h += `<div class="card glass"><h2>👥 ${L("ဇာတ်ကောင်များ", "Characters")}</h2><div class="cards">` + st.characters.map((c, i) => {
+    const url = (r.sheets || {})[c.id];
+    return `<div class="item" data-ci="${i}"><div data-media="sheets:${c.id}" data-url="${url || ""}">${url ? `<img src="${url}">` : `<div class="ph wide">${L("Sheet မထုတ်ရသေး", "No sheet yet")}</div>`}</div>
+      <label>${L("နာမည်", "Name")}<input data-f="name_my" value="${esc(c.name_my)}"></label>
+      <label>${L("အသံ", "Voice")} <span class="voicebox"><select data-voice="${c.id}">${voiceOpts}</select><button class="mini" data-pvc="${c.id}">▶</button></span></label>
+      <details><summary>${L("ဒီဇိုင်း prompt", "Design prompt")}</summary><textarea rows="5" data-f="sheet_prompt">${esc(c.sheet_prompt)}</textarea></details>
+      <div class="btns"><button class="mini" ${dis} data-one="sheets:${c.id}">🔄 ${L("ပြန်ထုတ်", "Redo")}</button>
+      <button class="mini" onclick="this.nextElementSibling.click()">⬆️ ${L("ကိုယ့်ပုံ", "My image")}</button><input type="file" hidden accept="image/*" data-up="sheet:${c.id}"></div></div>`;
+  }).join("") + `</div></div>`;
+  h += `<div class="card glass"><h2>🎬 ${L("Scene များ", "Scenes")}</h2><div class="cards">` + st.scenes.map((sc, i) => {
+    const img = (r.images || {})[sc.n], clip = (r.clips || {})[sc.n];
+    return `<div class="item" data-si="${i}"><h3>Scene ${sc.n}</h3>
+      <div data-media="images:${sc.n}" data-url="${img || ""}" ${clip ? 'style="display:none"' : ""}>${img ? `<img src="${img}">` : `<div class="ph">${L("ပုံ မထုတ်ရသေး", "No image yet")}</div>`}</div>
+      <div style="margin-top:6px" data-media="clips:${sc.n}" data-url="${clip || ""}">${clip ? `<video src="${clip}" controls playsinline muted poster="${img || ""}"></video>` : `<div class="ph" style="aspect-ratio:auto;padding:14px">${L("Animation မရှိသေး", "No animation yet")}</div>`}</div>
+      <div class="btns"><button class="mini" ${dis} data-one="images:${sc.n}">🔄 ${L("ပုံ", "Image")}</button><button class="mini" ${dis} data-one="animate:${sc.n}">🔄 Animation</button>
+        <button class="mini" ${dis} data-one="voices:${sc.n}">🔄 ${L("အသံ", "Voice")}</button>
+        <button class="mini" onclick="this.nextElementSibling.click()">⬆️ Flow clip</button><input type="file" hidden accept="video/*" data-up="clip:${sc.n}">
+        <button class="mini" onclick="this.nextElementSibling.click()">⬆️ ${L("ပုံ", "Image")}</button><input type="file" hidden accept="image/*" data-up="image:${sc.n}"></div>
+      <h3 style="margin-top:12px">💬 Dialogue</h3><div data-dl>${(sc.dialogue || []).map((d) => dlRow(d, charOpts)).join("")}</div>
+      <button class="mini" data-adddl>+ ${L("စကားပြော", "Line")}</button>
+      <label style="margin-top:8px">Screen text<input data-sf="screen_text" value="${esc(sc.screen_text || "")}"></label>
+      <details><summary>Image prompt</summary><textarea rows="5" data-sf="image_prompt">${esc(sc.image_prompt)}</textarea></details>
+      <details><summary>Video prompt</summary><textarea rows="5" data-sf="video_prompt">${esc(sc.video_prompt)}</textarea></details>
+      <details><summary>📋 ${L("Flow မှာ ကိုယ်တိုင်လုပ်ရန် prompt", "Prompt to use in Flow yourself")}</summary><pre class="small">${esc(sc.image_prompt + "\n\n---\n" + sc.video_prompt)}</pre></details></div>`;
+  }).join("") + `</div></div>`;
+  $("#storyView").innerHTML = h;
+  st.characters.forEach((c) => { const sel = $(`[data-voice="${c.id}"]`); sel.value = (r.voices || {})[c.id] || "nilar"; });
+  st.scenes.forEach((sc, i) => $$(`[data-si="${i}"] [data-dl] .dl`).forEach((row, j) => ($("select", row).value = sc.dialogue[j].speaker)));
+  $("#oMusic").value = s.options.music || "";
+  bindStory(s, charOpts);
+}
+const dlRow = (d, charOpts) => `<div class="dl"><select>${charOpts}</select><input value="${esc(d.text)}"><button class="mini danger" data-deldl>✕</button><input type="hidden" value="${esc(d.emotion || "")}"></div>`;
+function collectStory(s) {
+  const st = JSON.parse(JSON.stringify(s.result.story));
+  $$("[data-ci]").forEach((el) => { const c = st.characters[+el.dataset.ci]; $$("[data-f]", el).forEach((f) => (c[f.dataset.f] = f.value)); });
+  $$("[data-si]").forEach((el) => {
+    const sc = st.scenes[+el.dataset.si];
+    $$("[data-sf]", el).forEach((f) => (sc[f.dataset.sf] = f.value));
+    sc.dialogue = $$("[data-dl] .dl", el).map((row) => { const i = $$("input", row); return { speaker: $("select", row).value, text: i[0].value, emotion: i[1].value }; }).filter((d) => d.text.trim());
+  });
+  const voices = {}; $$("[data-voice]").forEach((sel) => (voices[sel.dataset.voice] = sel.value));
+  const options = { subtitles: $("#oSubs").checked, speaker_names: $("#oNames").checked, logo: $("#oLogo").checked, music: $("#oMusic").value, music_volume: +$("#oMusicVol").value, ambient_volume: +$("#oAmb").value };
+  return { story: st, voices, options };
+}
+function bindStory(s, charOpts) {
+  const id = s.id;
+  const save = async () => { await api(`/api/story/${id}/save`, { json: collectStory(s) }); storyDirty = false; };
+  const run = async (stages, only) => {
+    try {
+      if (stages[0] !== "write") await save();
+      await api(`/api/story/${id}/run`, { json: { stages, only, ...(stages[0] === "write" ? { options: {} } : {}) } }); pollStory(true);
+    } catch (e) { toast(e.message, true); }
+  };
+  $("#storyView").oninput = () => (storyDirty = true);
+  $("#storyView").onchange = () => (storyDirty = true);
+  $$("[data-run]").forEach((b) => b.onclick = () => {
+    if (b.dataset.run === "write" && !confirm(L("ဇာတ်လမ်းအသစ် ပြန်ရေးမှာလား? (ပုံ/video တွေ အသစ်ပြန်လုပ်ရမယ်)", "Write a new story? (images/videos will need to be made again)"))) return;
+    run(b.dataset.run.split(","));
+  });
+  $$("[data-one]").forEach((b) => b.onclick = () => { const [stg, key] = b.dataset.one.split(":"); run([stg], [stg === "sheets" ? key : +key]); });
+  $("#saveStory").onclick = async () => { try { await save(); toast(L("သိမ်းပြီး ✅", "Saved ✅")); } catch (e) { toast(e.message, true); } };
+  $$("[data-pvc]").forEach((b) => b.onclick = () => preview($(`[data-voice="${b.dataset.pvc}"]`).value, null, b));
+  $$("[data-up]").forEach((inp) => inp.onchange = async () => {
+    const [kind, key] = inp.dataset.up.split(":"); const fd = new FormData(); fd.append("file", inp.files[0]);
+    try { await save(); toast(L("တင်နေတယ်...", "Uploading...")); await api(`/api/story/${id}/upload/${kind}/${key}`, { method: "POST", body: fd }); toast(L("တင်ပြီး ✅", "Uploaded ✅")); pollStory(true); } catch (e) { toast(e.message, true); }
+  });
+  const bindDl = () => $$("[data-deldl]").forEach((b) => b.onclick = () => { b.parentElement.remove(); storyDirty = true; });
+  bindDl();
+  $$("[data-adddl]").forEach((b) => b.onclick = () => { b.previousElementSibling.insertAdjacentHTML("beforeend", dlRow({ text: "" }, charOpts)); bindDl(); storyDirty = true; });
+  if ($("#stCopy")) $("#stCopy").onclick = () => { navigator.clipboard.writeText($("#stCap").value).then(() => toast(L("Copy ပြီး ✅", "Copied ✅")), () => {}); };
+}
+
+// ================= installable app =================
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
+$("#logoutBtn").onclick = async () => { await fetch("/api/logout", { method: "POST" }).catch(() => {}); location.href = "/login"; };
+
+// ================= boot =================
+(async () => {
+  applyLang();
+  const t = store.get("tab") || "recap";
+  showTab(TABS.includes(t) ? t : "recap", false);
+  await loadConfig().catch((e) => toast(e.message, true));
+  state.recapJob = store.get("recap"); state.storyJob = store.get("story");
+  pollRecap(); pollStory(true);
+  // fonts can shift button widths — re-measure the indicators once they load
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { moveInd($("#tabbar"), $("#tabbar button.on"), false); moveInd($("#langCtl"), $("#langCtl button.on"), false); });
+})();
