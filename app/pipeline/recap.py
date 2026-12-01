@@ -232,7 +232,7 @@ def st_render(job):
     nar = job.dir / "voice" / "narration.wav"
     media.render(_src(job), out, regions=r.get("regions") if o.get("blur_text", True) or o.get("blur_bottom") else [],
                  ass=ass, narration=nar if nar.exists() else None,
-                 orig_volume=float(o.get("orig_volume", 0.12)), logo=logo, logo_opts=st,
+                 orig_volume=float(o.get("orig_volume", 0.3)), logo=logo, logo_opts=st,
                  music=music, music_volume=float(o.get("music_volume", 0.08)), total=r.get("total"),
                  duck=o.get("duck", True), progress=lambda pct: job.progress(pct * 0.95))
     media.thumbnail(out, job.dir / "final_thumb.jpg", 1.5)

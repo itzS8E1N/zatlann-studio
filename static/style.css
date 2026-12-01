@@ -287,7 +287,7 @@ pre { white-space: pre-wrap; word-break: break-word; margin: 0; }
   border: 1px solid var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow); animation: rise .35s var(--spring); }
 
 /* ---------- motion ---------- */
-.enter { animation: cardIn .55s var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.enter { animation: cardIn .55s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
 @keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
 #recapView, #storyView { scroll-margin-top: 84px; }
 
@@ -315,8 +315,8 @@ pre { white-space: pre-wrap; word-break: break-word; margin: 0; }
 [data-theme=dark] .ph.loading::after { background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .08) 50%, transparent 80%); }
 
 /* pictures and videos fade in once loaded; new ones pop in */
-.item img, .item video, .final video, .coverbox img { opacity: 0; transition: opacity .5s var(--ease); }
-.item img.ready, .item video.ready, .final video.ready, .coverbox img.ready { opacity: 1; }
+.item img, .coverbox img { opacity: 0; transition: opacity .5s var(--ease); }
+.item img.ready, .coverbox img.ready { opacity: 1; }
 .pop { animation: popIn .5s var(--spring); }
 @keyframes popIn { from { opacity: .3; transform: scale(.94); } to { opacity: 1; transform: none; } }
 

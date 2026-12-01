@@ -2,6 +2,7 @@
 import json
 import re
 import subprocess
+import threading
 from pathlib import Path
 
 from .. import config
@@ -21,6 +22,9 @@ def run(cmd, progress=None, total=None):
         return
     p = subprocess.Popen(base + ["-progress", "pipe:1", "-nostats"] + [str(c) for c in cmd],
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    err_lines = []
+    reader = threading.Thread(target=lambda: err_lines.extend(p.stderr), daemon=True)  # never let stderr fill up
+    reader.start()
     last = -5
     for line in p.stdout:
         if line.startswith("out_time_us=") or line.startswith("out_time_ms="):
@@ -31,8 +35,10 @@ def run(cmd, progress=None, total=None):
             if pct >= last + 3:
                 last = pct
                 progress(pct)
-    err = p.stderr.read()
-    if p.wait() != 0:
+    code = p.wait()
+    reader.join(5)
+    err = "".join(err_lines)
+    if code != 0:
         raise RuntimeError("ffmpeg: " + err[-1500:])
     progress(100)
 
@@ -372,7 +378,7 @@ def concat_xfade(parts, durations, out, fade=0.3, progress=None):
 def make_cover(src, title, out, t=None, logo=None, logo_opts=None, subtitle="", regions=None):
     """TikTok cover (1080x1920 JPG): a frame from the video + big Burmese title (+ logo)."""
     info = probe(src)
-    t = info["duration"] * 0.3 if t is None else t
+    t = info["duration"] * 0.3 if t is None else min(max(0, t), max(0, info["duration"] - 0.1))
     ass = Path(out).with_suffix(".ass")
     hdr = f"""[Script Info]
 ScriptType: v4.00+
@@ -389,9 +395,10 @@ Style: S,{config.FONT_NAME},64,&H00FFFFFF,&H000000FF,&H00141414,&HA0000000,1,0,0
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    rows = [f"Dialogue: 0,0:00:00.00,0:00:05.00,T,,0,0,0,,{_latin_small(_wrap(title, 18), 104)}"]
+    clean = lambda x: str(x or "").replace("{", "(").replace("}", ")")
+    rows = [f"Dialogue: 0,0:00:00.00,0:00:05.00,T,,0,0,0,,{_latin_small(_wrap(clean(title), 18), 104)}"]
     if subtitle:
-        rows.append(f"Dialogue: 0,0:00:00.00,0:00:05.00,S,,0,0,0,,{_latin_small(_wrap(subtitle, 26), 64)}")
+        rows.append(f"Dialogue: 0,0:00:00.00,0:00:05.00,S,,0,0,0,,{_latin_small(_wrap(clean(subtitle), 26), 64)}")
     ass.write_text(hdr + "\n".join(rows) + "\n", encoding="utf-8")
     args = ["-ss", f"{t:.2f}", "-i", src]
     f = [blur_filter("0:v", "vb", [dict(r, start=0, end=99999) for r in regions or []], info["width"], info["height"]),
@@ -404,6 +411,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         f.append(logo_filter(last, 1, "vl", logo_opts or {}))
         last = "vl"
     run(args + ["-filter_complex", ";".join(f), "-map", f"[{last}]", "-frames:v", 1, "-q:v", 2, out])
+    if not Path(out).exists() or Path(out).stat().st_size == 0:
+        raise RuntimeError("cover frame was empty")
     return out
 
 

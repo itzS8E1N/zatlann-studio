@@ -93,7 +93,8 @@ function toast(msg, bad) {
 const REDUCE = matchMedia("(prefers-reduced-motion: reduce)");
 // button shows a spinner while its action runs
 async function busyBtn(btn, fn) {
-  if (!btn || btn.classList.contains("busy")) return fn();
+  if (!btn) return fn();
+  if (btn.classList.contains("busy")) return;
   btn.classList.add("busy"); btn.disabled = true;
   try { return await fn(); } finally { btn.classList.remove("busy"); btn.disabled = false; }
 }
@@ -218,10 +219,14 @@ $("#musicFile").onchange = async (e) => { const fd = new FormData(); fd.append("
 // ================= jobs list =================
 async function loadJobs() {
   const list = await api("/api/jobs").catch(() => []);
-  $("#jobList").innerHTML = `<div class="joblist">` + (list.map((j) => `<div class="j" data-id="${j.id}" data-kind="${j.kind}">
+  $("#jobList").innerHTML = `<div class="joblist">` + (list.map((j) => `<div class="j" data-id="${esc(j.id)}" data-kind="${esc(j.kind)}">
     <span>${j.kind === "recap" ? "🎬" : "🍓"}</span><span class="t">${esc(j.title)}</span><span class="pill ${j.status}">${statusText(j.status)}</span>
     <span class="small">${new Date(j.created * 1000).toLocaleString(LANG === "en" ? "en-GB" : "my-MM")}</span></div>`).join("") || `<p class='small'>${L("မရှိသေး", "Nothing yet")}</p>`) + `</div>`;
-  $$("#jobList .j").forEach((d, i) => { d.style.setProperty("--i", i); d.classList.add("enter"); d.onclick = () => openJob(d.dataset.id, d.dataset.kind); });
+  $$("#jobList .j").forEach((d, i) => {
+    d.style.setProperty("--i", Math.min(i, 8)); d.classList.add("enter");
+    d.addEventListener("animationend", () => d.classList.remove("enter"), { once: true });
+    d.onclick = () => openJob(d.dataset.id, d.dataset.kind);
+  });
 }
 function openJob(id, kind) {
   if (kind === "recap") { state.recapJob = id; showTab("recap"); pollRecap(); }
@@ -256,7 +261,7 @@ function patchStatus(root, s, stages, names) {
   });
   const er = $(".errline", root); er.textContent = s.status === "error" ? "❌ " + tr(s.error) : ""; er.style.display = s.status === "error" ? "" : "none";
   const logHtml = (s.log || []).slice().reverse().map((l) => esc(tr(l.msg))).join("<br>");
-  const lg = $(".log", root); if (lg.innerHTML !== logHtml) lg.innerHTML = logHtml;
+  const lg = $(".log", root); if (lg.dataset.h !== logHtml) { lg.innerHTML = logHtml; lg.dataset.h = logHtml; }
 }
 function poll(key, fn, ms = 2500) { clearTimeout(state.timers[key]); state.timers[key] = setTimeout(fn, ms); }
 
@@ -288,6 +293,7 @@ async function pollRecap(force) {
   let s; try { s = await api("/api/jobs/" + state.recapJob); } catch (e) { return; }
   const view = $("#recapView"), r = s.result || {};
   const fresh = view.dataset.job !== s.id;
+  if (fresh) recapDirty = false;
   if (fresh || force === true) {
     view.innerHTML = `<div class="card glass enter"><h2 class="jt"></h2><div id="recapStatus"></div></div><div id="recapBody"></div>`;
     view.dataset.job = s.id; view.dataset.sig = "";
@@ -298,6 +304,7 @@ async function pollRecap(force) {
   const editing = recapDirty && (s.status === "review_script" || s.status === "need_choice");
   if (view.dataset.sig !== sig && !editing) {
     const first = !view.dataset.sig;
+    const sameStatus = (view.dataset.sig || "").split("|")[0] === s.status;
     view.dataset.sig = sig;
     let h = "";
     if (s.status === "need_choice" && r.check) h += choiceView(r);
@@ -307,7 +314,7 @@ async function pollRecap(force) {
     body.innerHTML = h;
     $$(".card", body).forEach((c, i) => { c.classList.add("enter"); c.style.setProperty("--i", i); });
     bindRecap(s);
-    if (h && !first) setTimeout(() => body.firstElementChild && body.firstElementChild.scrollIntoView({ behavior: REDUCE.matches ? "auto" : "smooth", block: "start" }), 120);
+    if (h && !first && !sameStatus) setTimeout(() => body.firstElementChild && body.firstElementChild.scrollIntoView({ behavior: REDUCE.matches ? "auto" : "smooth", block: "start" }), 120);
   }
   if (["running", "queued"].includes(s.status)) poll("recap", pollRecap, 2000);
 }
@@ -359,7 +366,10 @@ function finalRecapView(s) {
 }
 function bindRecap(s) {
   const id = s.id;
-  const go = (path, json, btn = document.activeElement) => busyBtn(btn && btn.tagName === "BUTTON" ? btn : null, async () => {
+  let clicked = null;
+  $("#recapBody").onpointerdown = (e) => { clicked = e.target.closest("button"); };
+  $("#recapBody").onkeydown = (e) => { clicked = e.target.closest("button"); };
+  const go = (path, json) => busyBtn(clicked, async () => {
     try { await api(`/api/recap/${id}/${path}`, { json }); recapDirty = false; pollRecap(); } catch (e) { toast(e.message, true); }
   });
   if ($("#chContinue")) {
@@ -413,6 +423,9 @@ async function pollStory(force) {
 }
 function refreshMedia(s) {
   const r = s.result || {};
+  const busy = ["running", "queued"].includes(s.status);
+  const kindOf = { sheets: "sheets", images: "images", animate: "clips" };
+  $$("[data-media] .ph").forEach((ph) => ph.classList.toggle("loading", busy && kindOf[s.stage] === ph.parentElement.dataset.media.split(":")[0]));
   $$("[data-media]").forEach((el) => {
     const [kind, key] = el.dataset.media.split(":");
     const url = (r[kind] || {})[key]; if (!url || el.dataset.url === url) return;
@@ -531,6 +544,7 @@ function bindStory(s, charOpts) {
 }
 
 // ================= motion helpers =================
+document.addEventListener("animationend", (e) => { if (e.target.classList && e.target.classList.contains("enter") && e.animationName === "cardIn") e.target.classList.remove("enter"); });
 document.addEventListener("click", (e) => {
   const sm = e.target.closest("summary");
   if (!sm || REDUCE.matches) return;
@@ -551,7 +565,6 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.target.classList.add("ready"); }, true);
 document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.classList.add("ready"); }, true);
-document.addEventListener("loadeddata", (e) => { if (e.target.tagName === "VIDEO") e.target.classList.add("ready"); }, true);
 
 // ================= installable app =================
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});
