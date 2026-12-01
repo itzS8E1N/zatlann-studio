@@ -11,11 +11,30 @@ ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv4
        "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2", "-movflags", "+faststart"]
 
 
-def run(cmd):
-    p = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"] + [str(c) for c in cmd],
-                       capture_output=True, text=True)
-    if p.returncode != 0:
-        raise RuntimeError("ffmpeg: " + p.stderr[-1500:])
+def run(cmd, progress=None, total=None):
+    """Run ffmpeg. If progress(pct) and total seconds are given, report 0-100 while it works."""
+    base = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+    if not (progress and total):
+        p = subprocess.run(base + [str(c) for c in cmd], capture_output=True, text=True)
+        if p.returncode != 0:
+            raise RuntimeError("ffmpeg: " + p.stderr[-1500:])
+        return
+    p = subprocess.Popen(base + ["-progress", "pipe:1", "-nostats"] + [str(c) for c in cmd],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    last = -5
+    for line in p.stdout:
+        if line.startswith("out_time_us=") or line.startswith("out_time_ms="):
+            try:
+                pct = min(99, int(int(line.split("=")[1]) / 1e6 / total * 100))
+            except ValueError:
+                continue
+            if pct >= last + 3:
+                last = pct
+                progress(pct)
+    err = p.stderr.read()
+    if p.wait() != 0:
+        raise RuntimeError("ffmpeg: " + err[-1500:])
+    progress(100)
 
 
 def probe(path):
@@ -120,8 +139,23 @@ def _ts(t):
     return f"{h}:{m:02d}:{s:05.2f}"
 
 
-def write_ass(lines, path: Path, font_size=62, margin_v=300, top_texts=None):
-    """lines: [{start, end, text}] bottom subtitles. top_texts: [{start,end,text}] big screen text (hook)."""
+# Subtitle looks. Colours are ASS &HAABBGGRR.
+SUB_STYLES = {
+    #          text        outline     back(box)   border outline shadow
+    "classic": ("&H00FFFFFF", "&H00000000", "&H96000000", 1, 5, 2),
+    "yellow":  ("&H0000E6FF", "&H00000000", "&H96000000", 1, 6, 2),
+    "box":     ("&H00FFFFFF", "&HFF000000", "&H70000000", 4, 14, 0),   # TikTok-style dark box (one per line)
+}
+# per-speaker text colours for AI stories (&HBBGGRR): white, yellow, sky blue, mint, pink, orange
+SPEAKER_COLORS = ["&HFFFFFF", "&H66E6FF", "&HFFD27A", "&HA6FFA0", "&HC8A0FF", "&H5AA0FF"]
+POP = r"{\fad(90,70)\fscx88\fscy88\t(0,140,\fscx104\fscy104)\t(140,220,\fscx100\fscy100)}"
+POP_BIG = r"{\fad(120,120)\fscx70\fscy70\t(0,220,\fscx112\fscy112)\t(220,340,\fscx100\fscy100)}"
+
+
+def write_ass(lines, path: Path, font_size=62, margin_v=300, top_texts=None, style="classic", animate=True):
+    """lines: [{start, end, text, color?}] bottom subtitles. top_texts: [{start,end,text}] big screen text (hook).
+    Margins keep text out of TikTok's buttons (right side) and caption area (bottom)."""
+    fg, ol, back, border, outline, shadow = SUB_STYLES.get(style, SUB_STYLES["classic"])
     hdr = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
@@ -131,8 +165,8 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Sub,{config.FONT_NAME},{font_size},&H00FFFFFF,&H000000FF,&H00000000,&H96000000,1,0,0,0,100,100,0,0,1,5,2,2,70,70,{margin_v},1
-Style: Top,{config.FONT_NAME},{int(font_size * 1.15)},&H0000E5FF,&H000000FF,&H00101060,&H96000000,1,0,0,0,100,100,0,0,1,7,3,8,60,60,330,1
+Style: Sub,{config.FONT_NAME},{font_size},{fg},&H000000FF,{ol},{back},1,0,0,0,100,100,0,0,{border},{outline},{shadow},2,80,150,{margin_v},1
+Style: Top,{config.FONT_NAME},{int(font_size * 1.15)},&H0000E5FF,&H000000FF,&H00101060,&H96000000,1,0,0,0,100,100,0,0,1,7,3,8,70,150,330,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -141,11 +175,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for ln in lines:
         txt = _wrap(str(ln["text"]).replace("{", "(").replace("}", ")"))
         if txt:
-            rows.append(f"Dialogue: 0,{_ts(ln['start'])},{_ts(ln['end'])},Sub,,0,0,0,,{_latin_small(txt, font_size)}")
+            pre = (POP if animate else "") + (r"{\1c%s&}" % ln["color"] if ln.get("color") else "")
+            rows.append(f"Dialogue: 0,{_ts(ln['start'])},{_ts(ln['end'])},Sub,,0,0,0,,{pre}{_latin_small(txt, font_size)}")
     for ln in top_texts or []:
         txt = _wrap(str(ln["text"]).replace("{", "(").replace("}", ")"), 26)
         if txt:
-            rows.append(f"Dialogue: 1,{_ts(ln['start'])},{_ts(ln['end'])},Top,,0,0,0,,{_latin_small(txt, int(font_size * 1.15))}")
+            pre = POP_BIG if animate else ""
+            rows.append(f"Dialogue: 1,{_ts(ln['start'])},{_ts(ln['end'])},Top,,0,0,0,,{pre}{_latin_small(txt, int(font_size * 1.15))}")
     path.write_text(hdr + "\n".join(rows) + "\n", encoding="utf-8")
     return path
 
@@ -202,8 +238,12 @@ def logo_filter(base, logo_idx, out, opts):
 
 
 def render(src, out, *, regions=None, ass=None, narration=None, orig_volume=0.15, logo=None,
-           logo_opts=None, music=None, music_volume=0.1, total=None):
-    """One encode: blur → 9:16 → subtitles → logo; audio = original*vol + narration + music."""
+           logo_opts=None, music=None, music_volume=0.1, total=None, duck=True, voice_in_src=False,
+           progress=None):
+    """One encode: blur → 9:16 → subtitles → logo.
+    Audio: original + narration + music. With duck=True the original sound and music dip automatically
+    while someone speaks (narration, or the dialogue already inside src when voice_in_src=True),
+    then everything is levelled to TikTok loudness (-14 LUFS)."""
     info = probe(src)
     total = total or info["duration"]
     args = ["-i", src]
@@ -226,28 +266,49 @@ def render(src, out, *, regions=None, ass=None, narration=None, orig_volume=0.15
         f.append(logo_filter(last, logo_i, "vl", logo_opts or {}))
         last = "vl"
 
-    amix = []
-    if info["has_audio"] and orig_volume > 0:
-        f.append(f"[0:a]aresample=44100,aformat=channel_layouts=stereo,volume={orig_volume}[ao]"); amix.append("[ao]")
+    fmt = "aresample=44100,aformat=channel_layouts=stereo"
+    voice, bed = [], []
+    has_src = info["has_audio"] and orig_volume > 0
+    if has_src:
+        f.append(f"[0:a]{fmt},volume={orig_volume}[ao]")
+        (voice if voice_in_src else bed).append("[ao]")
     if nar_i is not None:
-        f.append(f"[{nar_i}:a]aresample=44100,aformat=channel_layouts=stereo,volume=1.0[an]"); amix.append("[an]")
+        f.append(f"[{nar_i}:a]{fmt}[an]"); voice.append("[an]")
     if mus_i is not None:
-        f.append(f"[{mus_i}:a]aresample=44100,aformat=channel_layouts=stereo,volume={music_volume}[am]"); amix.append("[am]")
-    if amix:
-        f.append(f"{''.join(amix)}amix=inputs={len(amix)}:normalize=0:dropout_transition=0,apad,atrim=0:{total:.2f}[aout]")
+        f.append(f"[{mus_i}:a]{fmt},volume={music_volume}[am]"); bed.append("[am]")
+
+    def mix(labels, name):
+        if len(labels) == 1:
+            f.append(f"{labels[0]}anull[{name}]")
+        else:
+            f.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0:dropout_transition=0[{name}]")
+        return f"[{name}]"
+
+    if voice and bed and duck:
+        v = mix(voice, "vmix")
+        b = mix(bed, "bmix")
+        f.append(f"{v}asplit[vkey][vout]")
+        f.append(f"{b}[vkey]sidechaincompress=threshold=0.03:ratio=6:attack=15:release=400:makeup=1[bduck]")
+        final = mix(["[bduck]", "[vout]"], "mixed")
+    elif voice or bed:
+        final = mix(voice + bed, "mixed")
+    else:
+        final = None
+    if final:
+        f.append(f"{final}loudnorm=I=-14:TP=-1.5:LRA=11,{fmt},apad,atrim=0:{total:.2f}[aout]")
     else:
         f.append(f"anullsrc=r=44100:cl=stereo,atrim=0:{total:.2f}[aout]")
 
     # if narration is longer than the video, hold the last frame
     extra = 0
     if narration:
-        nd = duration(narration)
-        extra = max(0, nd - info["duration"])
+        extra = max(0, duration(narration) - info["duration"])
     if extra > 0.05:
         f.append(f"[{last}]tpad=stop_mode=clone:stop_duration={extra:.2f}[vt]")
         last = "vt"
-    run(args + ["-filter_complex", ";".join(f), "-map", f"[{last}]", "-map", "[aout]",
-                "-t", f"{max(total, info['duration'] + extra):.2f}"] + ENC + [out])
+    length = max(total, info["duration"] + extra)
+    run(args + ["-filter_complex", ";".join(f), "-map", f"[{last}]", "-map", "[aout]", "-t", f"{length:.2f}"] + ENC + [out],
+        progress=progress, total=length)
     return out
 
 
@@ -280,6 +341,69 @@ def concat(parts, out):
     lst = Path(out).with_suffix(".txt")
     lst.write_text("".join(f"file '{Path(p).resolve()}'\n" for p in parts))
     run(["-f", "concat", "-safe", 0, "-i", lst, "-c", "copy", out])
+    return out
+
+
+def concat_xfade(parts, durations, out, fade=0.3, progress=None):
+    """Join scene clips with a short cross-fade (video + audio). Returns (out, start times of each part)."""
+    if len(parts) == 1 or fade <= 0:
+        concat(parts, out)
+        starts, t = [], 0.0
+        for d in durations:
+            starts.append(t); t += d
+        return out, starts
+    args, f = [], []
+    for p in parts:
+        args += ["-i", p]
+    starts, t = [0.0], durations[0]
+    v, a = "[0:v]", "[0:a]"
+    for i in range(1, len(parts)):
+        off = t - fade
+        nv, na = f"[v{i}]", f"[a{i}]"
+        f.append(f"{v}[{i}:v]xfade=transition=fade:duration={fade}:offset={off:.3f}{nv}")
+        f.append(f"{a}[{i}:a]acrossfade=d={fade}{na}")
+        starts.append(off)
+        t = off + durations[i]
+        v, a = nv, na
+    run(args + ["-filter_complex", ";".join(f), "-map", v, "-map", a] + ENC + [out], progress=progress, total=t)
+    return out, starts
+
+
+def make_cover(src, title, out, t=None, logo=None, logo_opts=None, subtitle="", regions=None):
+    """TikTok cover (1080x1920 JPG): a frame from the video + big Burmese title (+ logo)."""
+    info = probe(src)
+    t = info["duration"] * 0.3 if t is None else t
+    ass = Path(out).with_suffix(".ass")
+    hdr = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {W}
+PlayResY: {H}
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: T,{config.FONT_NAME},104,&H0000E6FF,&H000000FF,&H00141414,&HA0000000,1,0,0,0,100,100,0,0,1,10,6,8,70,70,520,1
+Style: S,{config.FONT_NAME},64,&H00FFFFFF,&H000000FF,&H00141414,&HA0000000,1,0,0,0,100,100,0,0,1,7,4,8,70,70,880,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    rows = [f"Dialogue: 0,0:00:00.00,0:00:05.00,T,,0,0,0,,{_latin_small(_wrap(title, 18), 104)}"]
+    if subtitle:
+        rows.append(f"Dialogue: 0,0:00:00.00,0:00:05.00,S,,0,0,0,,{_latin_small(_wrap(subtitle, 26), 64)}")
+    ass.write_text(hdr + "\n".join(rows) + "\n", encoding="utf-8")
+    args = ["-ss", f"{t:.2f}", "-i", src]
+    f = [blur_filter("0:v", "vb", [dict(r, start=0, end=99999) for r in regions or []], info["width"], info["height"]),
+         normalize_filter("vb", "vn", info["width"], info["height"]),
+         "[vn]eq=contrast=1.08:saturation=1.15,vignette=PI/4.5[vv]",
+         f"[vv]ass=filename='{_esc(ass)}':fontsdir='{_esc(config.FONTS_DIR)}'[vs]"]
+    last = "vs"
+    if logo:
+        args += ["-i", logo]
+        f.append(logo_filter(last, 1, "vl", logo_opts or {}))
+        last = "vl"
+    run(args + ["-filter_complex", ";".join(f), "-map", f"[{last}]", "-frames:v", 1, "-q:v", 2, out])
     return out
 
 

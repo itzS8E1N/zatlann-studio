@@ -1,4 +1,4 @@
-/* TTKCL Studio — Liquid Glass on a plain background, light & dark. */
+/* ZatLann Studio — Liquid Glass on a plain background, light & dark. */
 @font-face { font-family: "NotoMM"; src: url("/static/NotoSansMyanmar-Regular.ttf"); font-display: swap; }
 :root, :root[data-theme=light] {
   color-scheme: light;
@@ -69,7 +69,7 @@ body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
 header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px;
   padding: max(12px, env(safe-area-inset-top)) clamp(14px, 4vw, 34px) 12px; }
 header::before { content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(var(--bg) 35%, transparent); opacity: .85; pointer-events: none; }
+  background: linear-gradient(var(--bg) 60%, color-mix(in srgb, var(--bg) 0%, transparent)); opacity: .94; pointer-events: none; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; letter-spacing: -.01em; margin-right: auto; }
 .brand img { height: 32px; display: none; }
 .brand .dot { width: 28px; height: 28px; border-radius: 9px; background: var(--accent);
@@ -131,7 +131,7 @@ main { max-width: 1080px; margin: 0 auto; padding: 10px clamp(14px, 4vw, 34px) 1
 @keyframes inLeft { from { opacity: 0; transform: translateX(-40px) scale(.985); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-.card { border-radius: var(--r-lg); padding: clamp(16px, 3vw, 26px); margin-bottom: 16px; }
+.card { border-radius: var(--r-lg); padding: clamp(16px, 3vw, 26px); margin-bottom: 16px; scroll-margin-top: 84px; }
 h2 { margin: 0 0 14px; font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
 h3 { margin: 14px 0 8px; font-size: 15px; font-weight: 700; }
 p { margin: 6px 0; }
@@ -286,12 +286,67 @@ pre { white-space: pre-wrap; word-break: break-word; margin: 0; }
   background: var(--glass-strong); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
   border: 1px solid var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow); animation: rise .35s var(--spring); }
 
+/* ---------- motion ---------- */
+.enter { animation: cardIn .55s var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+@keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+#recapView, #storyView { scroll-margin-top: 84px; }
+
+/* progress bar: real % when known, flowing stripe otherwise */
+.prog { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; margin: 12px 0 2px;
+  max-height: 0; opacity: 0; transition: max-height .35s var(--ease), opacity .35s var(--ease), margin .35s; }
+.prog.on { max-height: 6px; opacity: 1; }
+.prog i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--accent); position: relative; overflow: hidden;
+  transition: width .8s var(--ease); }
+.prog i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent);
+  transform: translateX(-100%); animation: sheen 1.6s ease-in-out infinite; }
+.prog.indet i { width: 35% !important; animation: indet 1.5s var(--ease) infinite; }
+@keyframes sheen { to { transform: translateX(100%); } }
+@keyframes indet { 0% { transform: translateX(-110%); } 100% { transform: translateX(300%); } }
+.msg.flash { animation: msgIn .4s var(--ease); }
+@keyframes msgIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.errline { color: var(--bad); margin: 8px 0 0; }
+.steps span { transition: color .35s; }
+
+/* placeholders shimmer while that step is running */
+.ph.loading { position: relative; overflow: hidden; color: var(--mute); }
+.ph.loading::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .35) 50%, transparent 80%);
+  transform: translateX(-100%); animation: sheen 1.4s ease-in-out infinite; }
+[data-theme=dark] .ph.loading::after { background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .08) 50%, transparent 80%); }
+
+/* pictures and videos fade in once loaded; new ones pop in */
+.item img, .item video, .final video, .coverbox img { opacity: 0; transition: opacity .5s var(--ease); }
+.item img.ready, .item video.ready, .final video.ready, .coverbox img.ready { opacity: 1; }
+.pop { animation: popIn .5s var(--spring); }
+@keyframes popIn { from { opacity: .3; transform: scale(.94); } to { opacity: 1; transform: none; } }
+
+/* buttons: spinner while working */
+button.busy { position: relative; color: transparent !important; pointer-events: none; }
+button.busy::after { content: ""; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%;
+  border: 2px solid currentColor; border-color: var(--accent-ink) transparent var(--accent-ink) transparent; animation: spin .8s linear infinite; }
+button:not(.big):not(.go).busy::after { border-color: var(--text) transparent var(--text) transparent; }
+
+/* toast in/out */
+#banner div.bad { color: var(--bad); }
+#banner div.out { animation: toastOut .3s var(--ease) forwards; }
+@keyframes toastOut { to { opacity: 0; transform: translateY(-10px) scale(.97); } }
+
+/* finished video + cover side by side */
+.media-col { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.coverbox { width: 150px; display: grid; gap: 8px; }
+.coverbox img { width: 100%; border-radius: 14px; box-shadow: var(--shadow); }
+
+/* theme change: circular reveal from the switch */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
 @media (max-width: 600px) {
   header { padding: max(10px, env(safe-area-inset-top)) 14px 10px; gap: 8px; }
   .brand span:last-child { font-size: 15.5px; }
   .seg-ctl button { padding: 5px 10px; }
   .seg { grid-template-columns: 60px 60px 1fr 30px; }
   .final video { max-width: 100%; }
+  .media-col video { max-width: calc(100% - 132px); }
+  .coverbox { width: 120px; }
   .tabbar button { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {

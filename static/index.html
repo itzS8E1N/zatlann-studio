@@ -8,10 +8,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="TTKCL">
+<meta name="apple-mobile-web-app-title" content="ZatLann">
 <meta name="theme-color" content="#EDEFF3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E0F12" media="(prefers-color-scheme: dark)">
-<title>TTKCL Studio</title>
+<title>ZatLann Studio</title>
 <script>
 try {
   var d = document.documentElement;
@@ -24,7 +24,7 @@ try {
 </head>
 <body>
 <header>
-  <div class="brand"><span class="dot" id="hdrDot"></span><img id="hdrLogo" alt=""><span>TTKCL Studio</span></div>
+  <div class="brand"><span class="dot" id="hdrDot"></span><img id="hdrLogo" alt=""><span>ZatLann Studio</span></div>
   <div class="seg-ctl glass" id="langCtl" role="radiogroup" aria-label="Language">
     <span class="seg-ind"></span>
     <button data-lang="my" role="radio">မြန်မာ</button>
@@ -70,6 +70,12 @@ try {
               <option value="dramatic, emotional" data-en="Dramatic / emotional">ဒရာမာ / ခံစားချက်</option>
             </select></label>
           <label><span data-en="Background music">Background music</span> <select id="rMusic" class="musicSel"></select></label>
+          <label><span data-en="Subtitle style">စာတန်း ပုံစံ</span>
+            <select id="rSubStyle">
+              <option value="classic" data-en="White with outline">အဖြူ + အနားသတ်</option>
+              <option value="yellow" data-en="Yellow with outline">အဝါ + အနားသတ်</option>
+              <option value="box" data-en="White on dark box (TikTok style)">အမည်းကွက်ပေါ် အဖြူ (TikTok ပုံစံ)</option>
+            </select></label>
         </div>
         <div class="checks">
           <label><span data-en="Check if already posted in Burmese on TikTok">TikTok မှာ မြန်မာလို တင်ပြီးသားလား စစ်</span><input type="checkbox" id="rCheck" checked></label>
@@ -79,9 +85,11 @@ try {
           <label><span data-en="Burmese subtitles">မြန်မာစာတန်းထိုး</span><input type="checkbox" id="rSubs" checked></label>
           <label><span data-en="Title in first 3 seconds">ခေါင်းစဉ် (ပထမ ၃ စက္ကန့်)</span><input type="checkbox" id="rHook" checked></label>
           <label><span data-en="Add logo">Logo ထည့်</span><input type="checkbox" id="rLogo" checked></label>
+          <label><span data-en="Animated subtitles (pop in)">စာတန်း animation (pop)</span><input type="checkbox" id="rSubAnim" checked></label>
+          <label><span data-en="Lower background sound while the voice speaks">အသံပြောနေချိန် နောက်ခံအသံ အလိုလိုတိုး</span><input type="checkbox" id="rDuck" checked></label>
         </div>
         <div class="grid">
-          <label><span data-en="Original audio">မူရင်းအသံ</span> <b class="rv"></b><input type="range" id="rOrig" min="0" max="1" step="0.05" value="0.12"></label>
+          <label><span data-en="Original audio">မူရင်းအသံ</span> <b class="rv"></b><input type="range" id="rOrig" min="0" max="1" step="0.05" value="0.3"></label>
           <label><span data-en="Music volume">Music အသံ</span> <b class="rv"></b><input type="range" id="rMusicVol" min="0" max="0.5" step="0.02" value="0.08"></label>
           <label><span data-en="Subtitle size">စာလုံးအရွယ်</span> <b class="rv"></b><input type="range" id="rFont" min="44" max="90" step="2" value="62"></label>
         </div>

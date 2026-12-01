@@ -1,4 +1,4 @@
-// TTKCL Studio front-end (vanilla JS) — Burmese / English, light / dark, liquid tab bar
+// ZatLann Studio front-end (vanilla JS) — Burmese / English, light / dark, liquid tab bar
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -60,6 +60,8 @@ const MSG = [
   [/^video link ထည့်ပါ$/, "Paste a video link"],
   [/^stage မရွေးရသေးပါ$/, "No step selected"],
   [/^login လိုတယ်$/, "Please log in"],
+  [/^🖼️ Cover ပုံ လုပ်နေတယ်\.\.\.$/, "🖼️ Making the cover image..."],
+  [/^⚠️ Cover မရပါ: /, "⚠️ Couldn't make the cover: "],
 ];
 const tr = (s) => { if (LANG !== "en" || !s) return s ?? ""; let o = String(s); for (const [re, en] of MSG) o = o.replace(re, en); return o; };
 
@@ -82,7 +84,19 @@ $$("#langCtl button").forEach((b) => b.onclick = () => {
   if ($("#tab-jobs").classList.contains("on")) loadJobs();
 });
 
-function toast(msg, bad) { const b = $("#banner"); b.innerHTML = `<div style="${bad ? "color:var(--bad)" : ""}">${esc(tr(msg))}</div>`; clearTimeout(toast.t); toast.t = setTimeout(() => (b.innerHTML = ""), 6000); }
+function toast(msg, bad) {
+  const b = $("#banner");
+  b.innerHTML = `<div class="${bad ? "bad" : ""}">${esc(tr(msg))}</div>`;
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { const d = b.firstElementChild; if (!d) return; d.classList.add("out"); setTimeout(() => { if (d.parentNode === b) b.innerHTML = ""; }, 320); }, 5000);
+}
+const REDUCE = matchMedia("(prefers-reduced-motion: reduce)");
+// button shows a spinner while its action runs
+async function busyBtn(btn, fn) {
+  if (!btn || btn.classList.contains("busy")) return fn();
+  btn.classList.add("busy"); btn.disabled = true;
+  try { return await fn(); } finally { btn.classList.remove("busy"); btn.disabled = false; }
+}
 
 async function api(path, opts = {}) {
   const o = { ...opts };
@@ -101,7 +115,16 @@ function setTheme(t) {
   store.set("theme", t);
 }
 setTheme(document.documentElement.dataset.theme || "light");
-$("#themeBtn").onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+$("#themeBtn").onclick = () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  if (!document.startViewTransition || REDUCE.matches) return setTheme(next);
+  const r = $("#themeBtn").getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  document.startViewTransition(() => setTheme(next)).ready.then(() => {
+    document.documentElement.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] },
+      { duration: 560, easing: "cubic-bezier(.4,0,.2,1)", pseudoElement: "::view-transition-new(root)" });
+  }).catch(() => {});
+};
 
 // ================= liquid indicator (tab bar + language pill) =================
 function moveInd(bar, btn, animate = true) {
@@ -198,7 +221,7 @@ async function loadJobs() {
   $("#jobList").innerHTML = `<div class="joblist">` + (list.map((j) => `<div class="j" data-id="${j.id}" data-kind="${j.kind}">
     <span>${j.kind === "recap" ? "🎬" : "🍓"}</span><span class="t">${esc(j.title)}</span><span class="pill ${j.status}">${statusText(j.status)}</span>
     <span class="small">${new Date(j.created * 1000).toLocaleString(LANG === "en" ? "en-GB" : "my-MM")}</span></div>`).join("") || `<p class='small'>${L("မရှိသေး", "Nothing yet")}</p>`) + `</div>`;
-  $$("#jobList .j").forEach((d) => d.onclick = () => openJob(d.dataset.id, d.dataset.kind));
+  $$("#jobList .j").forEach((d, i) => { d.style.setProperty("--i", i); d.classList.add("enter"); d.onclick = () => openJob(d.dataset.id, d.dataset.kind); });
 }
 function openJob(id, kind) {
   if (kind === "recap") { state.recapJob = id; showTab("recap"); pollRecap(); }
@@ -209,14 +232,31 @@ const statusText = (s) => ({
   queued: L("စောင့်နေ", "Queued"), running: L("လုပ်နေတယ်", "Working"), done: L("ပြီးပြီ ✅", "Done ✅"), ready: L("အဆင်သင့်", "Ready"),
   error: L("အမှား", "Error"), need_choice: L("ရွေးပေးပါ", "Choose"), review_script: L("Script စစ်ပါ", "Check script"), stopped: L("ရပ်ထား", "Stopped"),
 }[s] || s);
-function statusBar(s, stages, names) {
-  const idx = stages.indexOf(s.stage);
-  const steps = stages.map((st, i) => `<span class="${i < idx || s.status === "done" ? "past" : i === idx && s.status !== "done" ? "cur" : ""}">${names()[st] || st}</span>`).join("");
+const STATUS_HTML = `<div class="status"><span class="pill"></span><span class="spinner"></span><b class="msg"></b></div>
+  <div class="prog"><i></i></div><div class="steps"></div><p class="errline"></p>
+  <details class="logbox"><summary>Log</summary><div class="log"></div></details>`;
+function patchStatus(root, s, stages, names) {
+  if (!root) return;
+  if (!root.dataset.built) { root.innerHTML = STATUS_HTML; root.dataset.built = "1"; }
   const busy = s.status === "running" || s.status === "queued";
-  return `<div class="status"><span class="pill ${s.status}">${statusText(s.status)}</span>${busy ? '<span class="spinner"></span>' : ""}<b>${esc(tr(s.message || ""))}</b></div>
-    ${stages.length ? `<div class="steps">${steps}</div>` : ""}
-    ${s.status === "error" ? `<p style="color:var(--bad)">❌ ${esc(tr(s.error))}</p>` : ""}
-    <details><summary>Log</summary><div class="log">${(s.log || []).slice().reverse().map((l) => esc(tr(l.msg))).join("<br>")}</div></details>`;
+  const pill = $(".pill", root); pill.className = "pill " + s.status; pill.textContent = statusText(s.status);
+  $(".spinner", root).style.display = busy ? "" : "none";
+  const msg = tr(s.message || "") + (busy && s.progress_label ? ` · ${s.progress_label}` : "");
+  const m = $(".msg", root); if (m.textContent !== msg) { m.textContent = msg; m.classList.remove("flash"); void m.offsetWidth; m.classList.add("flash"); }
+  const prog = $(".prog", root);
+  prog.classList.toggle("on", busy);
+  prog.classList.toggle("indet", busy && (s.progress === null || s.progress === undefined));
+  $("i", prog).style.width = (busy && s.progress != null ? s.progress : busy ? 30 : 0) + "%";
+  const idx = stages.indexOf(s.stage), nm = names();
+  const st = $(".steps", root);
+  if (st.children.length !== stages.length) st.innerHTML = stages.map((x) => `<span data-s="${x}"></span>`).join("");
+  [...st.children].forEach((el, i) => {
+    el.textContent = nm[stages[i]] || stages[i];
+    el.className = i < idx || s.status === "done" ? "past" : i === idx && s.status !== "done" ? "cur" : "";
+  });
+  const er = $(".errline", root); er.textContent = s.status === "error" ? "❌ " + tr(s.error) : ""; er.style.display = s.status === "error" ? "" : "none";
+  const logHtml = (s.log || []).slice().reverse().map((l) => esc(tr(l.msg))).join("<br>");
+  const lg = $(".log", root); if (lg.innerHTML !== logHtml) lg.innerHTML = logHtml;
 }
 function poll(key, fn, ms = 2500) { clearTimeout(state.timers[key]); state.timers[key] = setTimeout(fn, ms); }
 
@@ -227,34 +267,49 @@ function recapOptions() {
     check_duplicates: $("#rCheck").checked, review_script: $("#rReview").checked, blur_text: $("#rBlur").checked,
     blur_bottom: $("#rBlurBottom").checked, subtitles: $("#rSubs").checked, hook_title: $("#rHook").checked, logo: $("#rLogo").checked,
     orig_volume: +$("#rOrig").value, music_volume: +$("#rMusicVol").value, font_size: +$("#rFont").value,
+    sub_style: $("#rSubStyle").value, sub_animate: $("#rSubAnim").checked, duck: $("#rDuck").checked,
   };
 }
-$("#rStart").onclick = async () => {
-  const btn = $("#rStart"); btn.disabled = true;
+$("#rStart").onclick = () => busyBtn($("#rStart"), async () => {
   try {
     let r;
     const f = $("#rFile").files[0];
     if (f) { const fd = new FormData(); fd.append("file", f); fd.append("options", JSON.stringify(recapOptions())); r = await api("/api/recap/upload", { method: "POST", body: fd }); }
     else r = await api("/api/recap", { json: { url: $("#rUrl").value, options: recapOptions() } });
     state.recapJob = r.id; store.set("recap", r.id); $("#rFile").value = ""; $("#rFile").onchange({ target: $("#rFile") }); pollRecap();
+    setTimeout(() => $("#recapView").scrollIntoView({ behavior: REDUCE.matches ? "auto" : "smooth", block: "start" }), 150);
   } catch (e) { toast(e.message, true); }
-  btn.disabled = false;
-};
+});
 const RSTAGES = ["download", "transcribe", "check", "script", "voice", "detect_text", "render"];
 const RNAMES = () => ({ download: L("ဒေါင်း", "Download"), transcribe: "Transcript", check: L("TikTok စစ်", "TikTok check"), script: L("မြန်မာ Script", "Burmese script"), voice: L("အသံ", "Voice"), detect_text: L("စာ blur", "Blur text"), render: L("ထုတ်", "Export") });
 let recapDirty = false;
-async function pollRecap() {
+async function pollRecap(force) {
   if (!state.recapJob) return;
   let s; try { s = await api("/api/jobs/" + state.recapJob); } catch (e) { return; }
-  if (recapDirty && (s.status === "review_script" || s.status === "need_choice")) return poll("recap", pollRecap, 4000);
-  const r = s.result || {};
-  let h = `<div class="card glass"><h2>${esc(s.title)}</h2>${statusBar(s, RSTAGES, RNAMES)}</div>`;
-  if (s.status === "need_choice" && r.check) h += choiceView(r);
-  if (s.status === "review_script" && r.script) h += scriptView(s);
-  if (s.status === "done" && r.final) h += finalRecapView(s);
-  $("#recapView").innerHTML = h;
-  bindRecap(s);
-  if (["running", "queued"].includes(s.status)) poll("recap", pollRecap);
+  const view = $("#recapView"), r = s.result || {};
+  const fresh = view.dataset.job !== s.id;
+  if (fresh || force === true) {
+    view.innerHTML = `<div class="card glass enter"><h2 class="jt"></h2><div id="recapStatus"></div></div><div id="recapBody"></div>`;
+    view.dataset.job = s.id; view.dataset.sig = "";
+  }
+  $(".jt", view).textContent = s.title;
+  patchStatus($("#recapStatus"), s, RSTAGES, RNAMES);
+  const sig = [s.status, LANG, r.final || "", r.cover || "", r.check ? 1 : 0, r.script ? r.script.segments.length : 0].join("|");
+  const editing = recapDirty && (s.status === "review_script" || s.status === "need_choice");
+  if (view.dataset.sig !== sig && !editing) {
+    const first = !view.dataset.sig;
+    view.dataset.sig = sig;
+    let h = "";
+    if (s.status === "need_choice" && r.check) h += choiceView(r);
+    if (s.status === "review_script" && r.script) h += scriptView(s);
+    if (s.status === "done" && r.final) h += finalRecapView(s);
+    const body = $("#recapBody");
+    body.innerHTML = h;
+    $$(".card", body).forEach((c, i) => { c.classList.add("enter"); c.style.setProperty("--i", i); });
+    bindRecap(s);
+    if (h && !first) setTimeout(() => body.firstElementChild && body.firstElementChild.scrollIntoView({ behavior: REDUCE.matches ? "auto" : "smooth", block: "start" }), 120);
+  }
+  if (["running", "queued"].includes(s.status)) poll("recap", pollRecap, 2000);
 }
 function choiceView(r) {
   const c = r.check, kw = c.keywords || {};
@@ -287,11 +342,12 @@ function scriptView(s) {
     <div class="grid"><label>${L("အသံ", "Voice")} <span class="voicebox"><select id="scVoice" class="voiceSel">${$("#rVoice").innerHTML}</select><button class="mini" data-preview="scVoice">▶</button></span></label></div>
     <div class="btns"><button class="ok" id="scGo">🎙️ ${L("ဆက်လုပ် (အသံ → blur → ထုတ်)", "Continue (voice → blur → export)")}</button><button id="scRe">🔄 ${L("Script ပြန်ရေး", "Rewrite script")}</button></div></div>`;
 }
+const coverBlock = (r, name) => r.cover ? `<div class="coverbox"><img src="${r.cover}" alt="cover"><a href="${r.cover}" download="${esc(name)}-cover.jpg"><button class="mini">🖼️ ${L("Cover ပုံ Download", "Download cover")}</button></a></div>` : "";
 const segRow = (x) => `<div class="seg"><input type="number" step="0.1" value="${(+x.start).toFixed(1)}"><input type="number" step="0.1" value="${(+x.end).toFixed(1)}"><textarea rows="2">${esc(x.text)}</textarea><button class="mini danger" data-del>✕</button></div>`;
 function finalRecapView(s) {
   const r = s.result, sc = r.script || {};
   return `<div class="card glass"><h2>🎉 ${L("ပြီးပါပြီ", "Done")}</h2><div class="final">
-    <video src="${r.final}" controls playsinline poster="${r.final_thumb || ""}"></video>
+    <div class="media-col"><video src="${r.final}" controls playsinline poster="${r.final_thumb || ""}"></video>${coverBlock(r, (sc.title_my || "video").slice(0, 40))}</div>
     <div class="meta"><a href="${r.final}" download="${esc((sc.title_my || "video").slice(0, 40))}.mp4"><button class="ok">⬇️ ${L("Video Download", "Download video")}</button></a>
       <h3>${esc(sc.title_my || "")}</h3>
       <label>Caption<textarea rows="3" id="capText">${esc(sc.caption || "")}</textarea></label><button class="mini" id="copyCap">📋 Copy</button>
@@ -303,7 +359,9 @@ function finalRecapView(s) {
 }
 function bindRecap(s) {
   const id = s.id;
-  const go = async (path, json) => { try { await api(`/api/recap/${id}/${path}`, { json }); recapDirty = false; pollRecap(); } catch (e) { toast(e.message, true); } };
+  const go = (path, json, btn = document.activeElement) => busyBtn(btn && btn.tagName === "BUTTON" ? btn : null, async () => {
+    try { await api(`/api/recap/${id}/${path}`, { json }); recapDirty = false; pollRecap(); } catch (e) { toast(e.message, true); }
+  });
   if ($("#chContinue")) {
     $("#chContinue").onclick = () => go("choice", { action: "continue" });
     $("#chStop").onclick = () => go("choice", { action: "stop" });
@@ -332,14 +390,13 @@ function bindRecap(s) {
 }
 
 // ================= Function 2: AI Story =================
-$("#sStart").onclick = async () => {
-  const btn = $("#sStart"); btn.disabled = true;
+$("#sStart").onclick = () => busyBtn($("#sStart"), async () => {
   try {
     const r = await api("/api/story", { json: { options: { preset: $("#sPreset").value, scenes: +$("#sScenes").value, sec: +$("#sSec").value, idea: $("#sIdea").value, previous: $("#sPrev").value } } });
-    state.storyJob = r.id; store.set("story", r.id); pollStory(true);
+    state.storyJob = r.id; store.set("story", r.id); await pollStory(true);
+    setTimeout(() => $("#storyView").scrollIntoView({ behavior: REDUCE.matches ? "auto" : "smooth", block: "start" }), 150);
   } catch (e) { toast(e.message, true); }
-  btn.disabled = false;
-};
+});
 const SSTAGES = ["write", "sheets", "images", "animate", "voices", "render"];
 const SNAMES = () => ({ write: L("ဇာတ်လမ်း", "Story"), sheets: "Character sheet", images: L("Scene ပုံ", "Scene images"), animate: "Animation", voices: L("အသံ", "Voices"), render: L("ထုတ်", "Export") });
 let storyDirty = false, lastStoryStatus = "";
@@ -347,11 +404,12 @@ async function pollStory(force) {
   if (!state.storyJob) return;
   let s; try { s = await api("/api/jobs/" + state.storyJob); } catch (e) { return; }
   const busy = ["running", "queued"].includes(s.status);
-  if ($("#storyStatus")) $("#storyStatus").innerHTML = statusBar(s, SSTAGES, SNAMES);
-  if (force || !storyDirty || (lastStoryStatus !== s.status && !busy)) { renderStory(s); storyDirty = false; }
-  else if (busy) refreshMedia(s);
+  const changed = lastStoryStatus !== s.status || $("#storyView").dataset.job !== s.id;
+  // re-draw the editor only when a step starts/finishes; otherwise just update the status and new pictures
+  if (force || (changed && !storyDirty) || (changed && !busy)) { renderStory(s); storyDirty = false; }
+  else { patchStatus($("#storyStatus"), s, SSTAGES, SNAMES); refreshMedia(s); }
   lastStoryStatus = s.status;
-  if (busy) poll("story", () => pollStory(false));
+  if (busy) poll("story", () => pollStory(false), 2000);
 }
 function refreshMedia(s) {
   const r = s.result || {};
@@ -359,15 +417,19 @@ function refreshMedia(s) {
     const [kind, key] = el.dataset.media.split(":");
     const url = (r[kind] || {})[key]; if (!url || el.dataset.url === url) return;
     el.dataset.url = url;
+    el.style.display = "";
     el.innerHTML = kind === "clips" ? `<video src="${url}" controls playsinline muted></video>` : `<img src="${url}">`;
+    el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
   });
 }
 function renderStory(s) {
   const r = s.result || {}, st = r.story;
   const busy = ["running", "queued"].includes(s.status);
   const dis = busy ? "disabled" : "";
-  let h = `<div class="card glass"><h2>${esc(s.title)}</h2><div id="storyStatus">${statusBar(s, SSTAGES, SNAMES)}</div>`;
-  if (!st) { $("#storyView").innerHTML = h + "</div>"; return; }
+  const view = $("#storyView"), firstOfJob = view.dataset.job !== s.id;
+  const loading = (stage) => (busy && s.stage === stage ? " loading" : "");
+  let h = `<div class="card glass"><h2>${esc(s.title)}</h2><div id="storyStatus"></div>`;
+  if (!st) { view.innerHTML = h + "</div>"; view.dataset.job = s.id; patchStatus($("#storyStatus"), s, SSTAGES, SNAMES); return; }
   const voiceOpts = $("#rVoice").innerHTML;
   const charOpts = st.characters.map((c) => `<option value="${c.id}">${esc(c.name_my)}</option>`).join("");
   h += `<p>${esc(st.summary_my || "")}</p>
@@ -379,17 +441,21 @@ function renderStory(s) {
     <div class="checks" style="margin-top:10px">
       <label>${L("စာတန်း", "Subtitles")}<input type="checkbox" id="oSubs" ${s.options.subtitles !== false ? "checked" : ""}></label>
       <label>${L("စာတန်းမှာ ပြောသူနာမည်", "Speaker name in subtitles")}<input type="checkbox" id="oNames" ${s.options.speaker_names ? "checked" : ""}></label>
-      <label>Logo<input type="checkbox" id="oLogo" ${s.options.logo !== false ? "checked" : ""}></label></div>
-    <div class="grid"><label>Music <select id="oMusic" class="musicSel">${$("#rMusic").innerHTML}</select></label>
+      <label>Logo<input type="checkbox" id="oLogo" ${s.options.logo !== false ? "checked" : ""}></label>
+      <label>${L("ပြောသူတိုင်း စာတန်းအရောင် မတူ", "A colour per speaker")}<input type="checkbox" id="oColors" ${s.options.speaker_colors !== false ? "checked" : ""}></label>
+      <label>${L("Scene ကြား ဖြည်းဖြည်းပြောင်း (fade)", "Smooth fade between scenes")}<input type="checkbox" id="oTrans" ${s.options.transitions !== false ? "checked" : ""}></label>
+      <label>${L("စာတန်း animation", "Animated subtitles")}<input type="checkbox" id="oAnim" ${s.options.sub_animate !== false ? "checked" : ""}></label></div>
+    <div class="grid"><label>${L("စာတန်း ပုံစံ", "Subtitle style")} <select id="oSubStyle">${$("#rSubStyle").innerHTML}</select></label>
+    <label>Music <select id="oMusic" class="musicSel">${$("#rMusic").innerHTML}</select></label>
     <label>${L("Music အသံ", "Music volume")} <input type="range" id="oMusicVol" min="0" max="0.5" step="0.02" value="${s.options.music_volume ?? 0.1}"></label>
     <label>${L("Video ရဲ့ နောက်ခံအသံ", "Video background sound")} <input type="range" id="oAmb" min="0" max="1" step="0.05" value="${s.options.ambient_volume ?? 0.35}"></label></div></div>`;
-  if (r.final && s.status !== "running") h += `<div class="card glass"><h2>🎉 ${L("Video ရပြီ", "Your video is ready")}</h2><div class="final"><video src="${r.final}" controls playsinline poster="${r.final_thumb || ""}"></video>
+  if (r.final && s.status !== "running") h += `<div class="card glass"><h2>🎉 ${L("Video ရပြီ", "Your video is ready")}</h2><div class="final"><div class="media-col"><video src="${r.final}" controls playsinline poster="${r.final_thumb || ""}"></video>${coverBlock(r, st.title_my)}</div>
     <div class="meta"><a href="${r.final}" download="${esc(st.title_my)}.mp4"><button class="ok">⬇️ Download</button></a>
     <label>Caption<textarea rows="3" id="stCap">${esc(st.caption || "")}</textarea></label><button class="mini" id="stCopy">📋 Copy</button>
     <details><summary>Thumbnail prompt</summary><pre class="small">${esc(st.thumbnail_prompt || "")}</pre></details></div></div></div>`;
   h += `<div class="card glass"><h2>👥 ${L("ဇာတ်ကောင်များ", "Characters")}</h2><div class="cards">` + st.characters.map((c, i) => {
     const url = (r.sheets || {})[c.id];
-    return `<div class="item" data-ci="${i}"><div data-media="sheets:${c.id}" data-url="${url || ""}">${url ? `<img src="${url}">` : `<div class="ph wide">${L("Sheet မထုတ်ရသေး", "No sheet yet")}</div>`}</div>
+    return `<div class="item" data-ci="${i}"><div data-media="sheets:${c.id}" data-url="${url || ""}">${url ? `<img src="${url}">` : `<div class="ph wide${loading("sheets")}">${L("Sheet မထုတ်ရသေး", "No sheet yet")}</div>`}</div>
       <label>${L("နာမည်", "Name")}<input data-f="name_my" value="${esc(c.name_my)}"></label>
       <label>${L("အသံ", "Voice")} <span class="voicebox"><select data-voice="${c.id}">${voiceOpts}</select><button class="mini" data-pvc="${c.id}">▶</button></span></label>
       <details><summary>${L("ဒီဇိုင်း prompt", "Design prompt")}</summary><textarea rows="5" data-f="sheet_prompt">${esc(c.sheet_prompt)}</textarea></details>
@@ -399,8 +465,8 @@ function renderStory(s) {
   h += `<div class="card glass"><h2>🎬 ${L("Scene များ", "Scenes")}</h2><div class="cards">` + st.scenes.map((sc, i) => {
     const img = (r.images || {})[sc.n], clip = (r.clips || {})[sc.n];
     return `<div class="item" data-si="${i}"><h3>Scene ${sc.n}</h3>
-      <div data-media="images:${sc.n}" data-url="${img || ""}" ${clip ? 'style="display:none"' : ""}>${img ? `<img src="${img}">` : `<div class="ph">${L("ပုံ မထုတ်ရသေး", "No image yet")}</div>`}</div>
-      <div style="margin-top:6px" data-media="clips:${sc.n}" data-url="${clip || ""}">${clip ? `<video src="${clip}" controls playsinline muted poster="${img || ""}"></video>` : `<div class="ph" style="aspect-ratio:auto;padding:14px">${L("Animation မရှိသေး", "No animation yet")}</div>`}</div>
+      <div data-media="images:${sc.n}" data-url="${img || ""}" ${clip ? 'style="display:none"' : ""}>${img ? `<img src="${img}">` : `<div class="ph${loading("images")}">${L("ပုံ မထုတ်ရသေး", "No image yet")}</div>`}</div>
+      <div style="margin-top:6px" data-media="clips:${sc.n}" data-url="${clip || ""}">${clip ? `<video src="${clip}" controls playsinline muted poster="${img || ""}"></video>` : `<div class="ph${loading("animate")}" style="aspect-ratio:auto;padding:14px">${L("Animation မရှိသေး", "No animation yet")}</div>`}</div>
       <div class="btns"><button class="mini" ${dis} data-one="images:${sc.n}">🔄 ${L("ပုံ", "Image")}</button><button class="mini" ${dis} data-one="animate:${sc.n}">🔄 Animation</button>
         <button class="mini" ${dis} data-one="voices:${sc.n}">🔄 ${L("အသံ", "Voice")}</button>
         <button class="mini" onclick="this.nextElementSibling.click()">⬆️ Flow clip</button><input type="file" hidden accept="video/*" data-up="clip:${sc.n}">
@@ -412,10 +478,14 @@ function renderStory(s) {
       <details><summary>Video prompt</summary><textarea rows="5" data-sf="video_prompt">${esc(sc.video_prompt)}</textarea></details>
       <details><summary>📋 ${L("Flow မှာ ကိုယ်တိုင်လုပ်ရန် prompt", "Prompt to use in Flow yourself")}</summary><pre class="small">${esc(sc.image_prompt + "\n\n---\n" + sc.video_prompt)}</pre></details></div>`;
   }).join("") + `</div></div>`;
-  $("#storyView").innerHTML = h;
+  view.innerHTML = h;
+  view.dataset.job = s.id;
+  patchStatus($("#storyStatus"), s, SSTAGES, SNAMES);
+  if (firstOfJob) $$(".card", view).forEach((c, i) => { c.classList.add("enter"); c.style.setProperty("--i", i); });
   st.characters.forEach((c) => { const sel = $(`[data-voice="${c.id}"]`); sel.value = (r.voices || {})[c.id] || "nilar"; });
   st.scenes.forEach((sc, i) => $$(`[data-si="${i}"] [data-dl] .dl`).forEach((row, j) => ($("select", row).value = sc.dialogue[j].speaker)));
   $("#oMusic").value = s.options.music || "";
+  $("#oSubStyle").value = s.options.sub_style || "classic";
   bindStory(s, charOpts);
 }
 const dlRow = (d, charOpts) => `<div class="dl"><select>${charOpts}</select><input value="${esc(d.text)}"><button class="mini danger" data-deldl>✕</button><input type="hidden" value="${esc(d.emotion || "")}"></div>`;
@@ -428,25 +498,26 @@ function collectStory(s) {
     sc.dialogue = $$("[data-dl] .dl", el).map((row) => { const i = $$("input", row); return { speaker: $("select", row).value, text: i[0].value, emotion: i[1].value }; }).filter((d) => d.text.trim());
   });
   const voices = {}; $$("[data-voice]").forEach((sel) => (voices[sel.dataset.voice] = sel.value));
-  const options = { subtitles: $("#oSubs").checked, speaker_names: $("#oNames").checked, logo: $("#oLogo").checked, music: $("#oMusic").value, music_volume: +$("#oMusicVol").value, ambient_volume: +$("#oAmb").value };
+  const options = { subtitles: $("#oSubs").checked, speaker_names: $("#oNames").checked, logo: $("#oLogo").checked, music: $("#oMusic").value, music_volume: +$("#oMusicVol").value, ambient_volume: +$("#oAmb").value,
+    speaker_colors: $("#oColors").checked, transitions: $("#oTrans").checked, sub_animate: $("#oAnim").checked, sub_style: $("#oSubStyle").value };
   return { story: st, voices, options };
 }
 function bindStory(s, charOpts) {
   const id = s.id;
   const save = async () => { await api(`/api/story/${id}/save`, { json: collectStory(s) }); storyDirty = false; };
-  const run = async (stages, only) => {
+  const run = (stages, only, btn) => busyBtn(btn, async () => {
     try {
       if (stages[0] !== "write") await save();
-      await api(`/api/story/${id}/run`, { json: { stages, only, ...(stages[0] === "write" ? { options: {} } : {}) } }); pollStory(true);
+      await api(`/api/story/${id}/run`, { json: { stages, only, ...(stages[0] === "write" ? { options: {} } : {}) } }); await pollStory(true);
     } catch (e) { toast(e.message, true); }
-  };
+  });
   $("#storyView").oninput = () => (storyDirty = true);
   $("#storyView").onchange = () => (storyDirty = true);
   $$("[data-run]").forEach((b) => b.onclick = () => {
     if (b.dataset.run === "write" && !confirm(L("ဇာတ်လမ်းအသစ် ပြန်ရေးမှာလား? (ပုံ/video တွေ အသစ်ပြန်လုပ်ရမယ်)", "Write a new story? (images/videos will need to be made again)"))) return;
-    run(b.dataset.run.split(","));
+    run(b.dataset.run.split(","), undefined, b);
   });
-  $$("[data-one]").forEach((b) => b.onclick = () => { const [stg, key] = b.dataset.one.split(":"); run([stg], [stg === "sheets" ? key : +key]); });
+  $$("[data-one]").forEach((b) => b.onclick = () => { const [stg, key] = b.dataset.one.split(":"); run([stg], [stg === "sheets" ? key : +key], b); });
   $("#saveStory").onclick = async () => { try { await save(); toast(L("သိမ်းပြီး ✅", "Saved ✅")); } catch (e) { toast(e.message, true); } };
   $$("[data-pvc]").forEach((b) => b.onclick = () => preview($(`[data-voice="${b.dataset.pvc}"]`).value, null, b));
   $$("[data-up]").forEach((inp) => inp.onchange = async () => {
@@ -458,6 +529,29 @@ function bindStory(s, charOpts) {
   $$("[data-adddl]").forEach((b) => b.onclick = () => { b.previousElementSibling.insertAdjacentHTML("beforeend", dlRow({ text: "" }, charOpts)); bindDl(); storyDirty = true; });
   if ($("#stCopy")) $("#stCopy").onclick = () => { navigator.clipboard.writeText($("#stCap").value).then(() => toast(L("Copy ပြီး ✅", "Copied ✅")), () => {}); };
 }
+
+// ================= motion helpers =================
+document.addEventListener("click", (e) => {
+  const sm = e.target.closest("summary");
+  if (!sm || REDUCE.matches) return;
+  const d = sm.parentElement;
+  if (d.dataset.anim) { e.preventDefault(); return; }
+  e.preventDefault();
+  const ease = { duration: 300, easing: "cubic-bezier(.22,.9,.3,1)" };
+  const start = d.offsetHeight;
+  d.dataset.anim = "1"; d.style.overflow = "hidden";
+  if (d.open) {
+    const end = sm.offsetHeight + (parseFloat(getComputedStyle(d).paddingTop) || 0) + (parseFloat(getComputedStyle(d).borderTopWidth) || 0);
+    d.animate([{ height: start + "px" }, { height: end + "px" }], ease).onfinish = () => { d.open = false; d.style.overflow = ""; delete d.dataset.anim; };
+  } else {
+    d.open = true;
+    const end = d.offsetHeight;
+    d.animate([{ height: start + "px" }, { height: end + "px" }], ease).onfinish = () => { d.style.overflow = ""; delete d.dataset.anim; };
+  }
+});
+document.addEventListener("load", (e) => { if (e.target.tagName === "IMG") e.target.classList.add("ready"); }, true);
+document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.classList.add("ready"); }, true);
+document.addEventListener("loadeddata", (e) => { if (e.target.tagName === "VIDEO") e.target.classList.add("ready"); }, true);
 
 // ================= installable app =================
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(() => {});

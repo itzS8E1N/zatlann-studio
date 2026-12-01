@@ -57,6 +57,10 @@ class Job:
             s["message"] = msg
         self.mutate(f)
 
+    def progress(self, pct, label=None):
+        """0-100 for the progress bar in the UI (None hides it)."""
+        self.update(progress=None if pct is None else max(0, min(100, int(pct))), progress_label=label)
+
     def url(self, path):
         rel = path.relative_to(self.dir).as_posix() if hasattr(path, "relative_to") else path
         return f"/files/{self.id}/{rel}?v={int(time.time())}"
@@ -91,14 +95,14 @@ def list_all():
 
 def run(job, stage, fn, *args, done_status="done"):
     """Run fn(job, *args) in background with status bookkeeping."""
-    job.update(status="running", stage=stage, error=None)
+    job.update(status="running", stage=stage, error=None, progress=None, progress_label=None)
 
     def wrapper():
         try:
             result_status = fn(job, *args)
-            job.update(status=result_status or done_status)
+            job.update(status=result_status or done_status, progress=None, progress_label=None)
         except Exception as e:  # noqa
             traceback.print_exc()
             job.log(f"❌ အမှား: {e}")
-            job.update(status="error", error=str(e)[:1500])
+            job.update(status="error", error=str(e)[:1500], progress=None)
     _pool.submit(wrapper)

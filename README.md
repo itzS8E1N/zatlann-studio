@@ -1,4 +1,4 @@
-# TTKCL Studio — TikTok AI Tool
+# ZatLann Studio — TikTok AI Tool
 
 Website တစ်ခုပါ။ Hetzner server ပေါ်မှာ run ပြီး ဖုန်း/ကွန်ပျူတာ browser ကနေ သုံးရမယ်။
 
@@ -27,16 +27,16 @@ Website တစ်ခုပါ။ Hetzner server ပေါ်မှာ run ပြ
 
 **GitHub ကနေ (command တစ်ကြောင်း):** Hetzner Console (သို့ SSH) မှာ:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/itzS8E1N/ttkcl-studio/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/itzS8E1N/zatlann-studio/main/install.sh | sudo bash
 ```
-**Zip ကနေ:** zip ကို server ပေါ်တင် → `unzip ttkcl-studio.zip && cd ttkcl-studio && sudo bash install.sh`
+**Zip ကနေ:** zip ကို server ပေါ်တင် → `unzip zatlann-studio.zip && cd zatlann-studio && sudo bash install.sh`
 
 Installer က မေးတာ ၃ ခု: password (Enter = auto ထုတ်ပေး)၊ Gemini key (Enter = နောက်မှထည့်)၊ domain (Enter = အခမဲ့ `IP.sslip.io`)။
 Docker ထည့်၊ HTTPS (Caddy + Let's Encrypt) ချိတ်ပြီး website link နဲ့ password ကို ပြပေးမယ်။
 
-- Update: `sudo bash /opt/ttkcl-studio/update.sh`
-- Settings ပြင်: `nano /opt/ttkcl-studio/.env` ပြီးရင် update.sh ပြန် run
-- Log: `docker compose -f /opt/ttkcl-studio/docker-compose.yml logs --tail 50`
+- Update: `sudo bash /opt/zatlann-studio/update.sh`
+- Settings ပြင်: `nano /opt/zatlann-studio/.env` ပြီးရင် update.sh ပြန် run
+- Log: `docker compose -f /opt/zatlann-studio/docker-compose.yml logs --tail 50`
 - Port 80/443 ကို တခြား program သုံးနေရင် installer က ရပ်ပြီး ပြောပြမယ်
 
 ## ဖုန်းမှာ App အဖြစ် ထည့်နည်း

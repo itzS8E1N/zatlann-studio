@@ -5,7 +5,7 @@ import secrets
 
 from . import config
 
-COOKIE = "ttkcl_session"
+COOKIE = "zatlann_session"
 MAX_AGE = 180 * 24 * 3600  # 180 days
 
 # Paths anyone can open: the login page itself and the files the phone needs to install the app icon.

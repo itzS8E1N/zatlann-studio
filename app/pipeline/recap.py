@@ -140,6 +140,7 @@ def st_voice(job):
     clips, subs = [], []
     t_cursor = 0.0
     for i, seg in enumerate(segs):
+        job.progress(i / max(1, len(segs)) * 100, f"{i + 1}/{len(segs)}")
         raw = tts.speak(seg["text"], o.get("voice", "nilar"), vdir / f"s{i:03d}.mp3", style=o.get("voice_style"))
         nxt = segs[i + 1]["start"] if i + 1 < len(segs) else max(p["duration"], seg["end"]) + 3
         start = max(seg["start"], t_cursor)
@@ -222,7 +223,8 @@ def st_render(job):
             margin_v = int(max(120, min(900, config.OUT_H - center - 60)))
     subs = r.get("subs", []) if o.get("subtitles", True) else []
     top = [{"start": 0, "end": 3.0, "text": r["script"].get("title_my", "")}] if o.get("hook_title") else []
-    ass = media.write_ass(subs, job.dir / "subs.ass", font_size=int(o.get("font_size", 62)), margin_v=margin_v, top_texts=top)
+    ass = media.write_ass(subs, job.dir / "subs.ass", font_size=int(o.get("font_size", 62)), margin_v=margin_v, top_texts=top,
+                          style=o.get("sub_style", "classic"), animate=o.get("sub_animate", True))
     st = settings.load()
     logo = settings.logo_path() if o.get("logo", True) else None
     music = settings.music_path(o.get("music")) if o.get("music") else None
@@ -231,13 +233,25 @@ def st_render(job):
     media.render(_src(job), out, regions=r.get("regions") if o.get("blur_text", True) or o.get("blur_bottom") else [],
                  ass=ass, narration=nar if nar.exists() else None,
                  orig_volume=float(o.get("orig_volume", 0.12)), logo=logo, logo_opts=st,
-                 music=music, music_volume=float(o.get("music_volume", 0.08)), total=r.get("total"))
+                 music=music, music_volume=float(o.get("music_volume", 0.08)), total=r.get("total"),
+                 duck=o.get("duck", True), progress=lambda pct: job.progress(pct * 0.95))
     media.thumbnail(out, job.dir / "final_thumb.jpg", 1.5)
+    job.log("🖼️ Cover ပုံ လုပ်နေတယ်...")
+    cover = job.dir / "cover.jpg"
+    try:
+        cover_t = p["duration"] * 0.3
+        media.make_cover(_src(job), r["script"].get("title_my") or s.get("title", ""), cover, t=cover_t, logo=logo, logo_opts=st,
+                         regions=[g for g in r.get("regions", []) if g.get("start", 0) <= cover_t <= g.get("end", 1e9)]
+                         if o.get("blur_text", True) or o.get("blur_bottom") else None)
+    except Exception as e:  # a cover is nice-to-have; never fail the export for it
+        job.log(f"⚠️ Cover မရပါ: {str(e)[:120]}")
+        cover = None
     (job.dir / "caption.txt").write_text(
         f"{r['script'].get('title_my', '')}\n\n{r['script'].get('caption', '')}\n\nCover prompt:\n{r['script'].get('thumbnail_prompt', '')}\n",
         encoding="utf-8")
     job.mutate(lambda st_: st_["result"].update(final=job.url(out), final_thumb=job.url(job.dir / "final_thumb.jpg"),
-                                                caption_file=job.url(job.dir / "caption.txt")))
+                                                caption_file=job.url(job.dir / "caption.txt"),
+                                                cover=job.url(cover) if cover else None))
     job.log("🎉 ပြီးပါပြီ! Download လုပ်လို့ရပြီ")
 
 
@@ -248,7 +262,7 @@ FUNCS = {"download": st_download, "transcribe": st_transcribe, "check": st_check
 def run_from(job, start="download"):
     """Driver: run stages from `start`. Stops early if a stage asks the user something."""
     for name in STAGES[STAGES.index(start):]:
-        job.update(stage=name)
+        job.update(stage=name, progress=None, progress_label=None)
         res = FUNCS[name](job)
         if res in ("need_choice", "review_script"):
             nxt = STAGES[STAGES.index(name) + 1]

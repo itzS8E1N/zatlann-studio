@@ -1,4 +1,4 @@
-"""TTKCL Studio — web app. Run: uvicorn app.main:app --host 0.0.0.0 --port 8000"""
+"""ZatLann Studio — web app. Run: uvicorn app.main:app --host 0.0.0.0 --port 8000"""
 import re
 import shutil
 import time
@@ -11,7 +11,7 @@ from . import auth, config, jobs, settings
 from .pipeline import recap, story
 from .providers import claude, gemini, tts
 
-app = FastAPI(title="TTKCL Studio")
+app = FastAPI(title="ZatLann Studio")
 
 
 @app.middleware("http")
@@ -54,7 +54,7 @@ def do_logout():
 def manifest():
     st = settings.load()
     return JSONResponse({
-        "name": "TTKCL Studio", "short_name": "TTKCL", "id": "/", "start_url": "/", "scope": "/",
+        "name": "ZatLann Studio", "short_name": "ZatLann", "id": "/", "start_url": "/", "scope": "/",
         "display": "standalone", "orientation": "portrait",
         "background_color": "#0E0F12", "theme_color": "#0E0F12",
         "description": st.get("channel_name", "TTKCL'S AI WORLD") + " — TikTok AI studio",

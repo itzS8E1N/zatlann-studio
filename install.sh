@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# TTKCL Studio — one-command installer for an Ubuntu/Debian server (e.g. Hetzner).
-#   From GitHub:  curl -fsSL https://raw.githubusercontent.com/<you>/ttkcl-studio/main/install.sh | sudo bash
-#   From a folder you uploaded:  cd ttkcl-studio && sudo bash install.sh
+# ZatLann Studio — one-command installer for an Ubuntu/Debian server (e.g. Hetzner).
+#   From GitHub:  curl -fsSL https://raw.githubusercontent.com/<you>/zatlann-studio/main/install.sh | sudo bash
+#   From a folder you uploaded:  cd zatlann-studio && sudo bash install.sh
 set -euo pipefail
 
-REPO="${REPO:-https://github.com/itzS8E1N/ttkcl-studio.git}"
-APP_DIR_DEFAULT="/opt/ttkcl-studio"
+REPO="${REPO:-https://github.com/itzS8E1N/zatlann-studio.git}"
+APP_DIR_DEFAULT="/opt/zatlann-studio"
 
 c_ok() { printf '\033[1;32m%s\033[0m\n' "$*"; }
 c_info() { printf '\033[1;36m%s\033[0m\n' "$*"; }
@@ -18,7 +18,7 @@ ask() { # ask "question" default -> answer (reads from the keyboard even when pi
 
 [ "$(id -u)" -eq 0 ] || { echo "Run as root:  sudo bash install.sh"; exit 1; }
 
-c_info "== TTKCL Studio installer =="
+c_info "== ZatLann Studio installer =="
 
 # 1) basic tools + Docker
 export DEBIAN_FRONTEND=noninteractive
@@ -52,7 +52,7 @@ if [ ! -f .env ]; then
   PW="$(ask '>' '')"; [ -n "$PW" ] || PW="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 12)"
   c_info "Gemini API key(s) from aistudio.google.com/apikey — comma separated (Enter = add later):"
   KEYS="$(ask '>' '')"
-  c_info "Domain, e.g. ttkcl.duckdns.org (Enter = free ${IP//./-}.sslip.io):"
+  c_info "Domain, e.g. zatlann.duckdns.org (Enter = free ${IP//./-}.sslip.io):"
   DOMAIN="$(ask '>' "${IP//./-}.sslip.io")"
   AGENT="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
   sed -i "s|^APP_PASSWORD=.*|APP_PASSWORD=$PW|; s|^GEMINI_API_KEYS=.*|GEMINI_API_KEYS=$KEYS|; s|^DOMAIN=.*|DOMAIN=$DOMAIN|; s|^AGENT_API_KEY=.*|AGENT_API_KEY=$AGENT|" .env
@@ -64,7 +64,7 @@ PW="$(grep -E '^APP_PASSWORD=' .env | cut -d= -f2-)"
 
 # 4) ports 80/443 must be free for HTTPS
 if ss -ltnH '( sport = :80 or sport = :443 )' 2>/dev/null | grep -v docker-proxy | grep -q .; then
-  if ! docker ps --format '{{.Names}}' | grep -q '^ttkcl-caddy$'; then
+  if ! docker ps --format '{{.Names}}' | grep -q '^zatlann-caddy$'; then
     c_warn "Port 80 or 443 is already used by another program:"; ss -ltnp '( sport = :80 or sport = :443 )' || true
     c_warn "Stop it (or tell Claude what it is) and run this installer again."; exit 1
   fi
@@ -83,7 +83,7 @@ done
 
 echo
 if curl -fsS --max-time 5 "https://$DOMAIN/health" >/dev/null 2>&1; then
-  c_ok "✅ TTKCL Studio is live!"
+  c_ok "✅ ZatLann Studio is live!"
 else
   c_warn "Started, but HTTPS isn't answering yet. Wait a minute, then open the link. Logs: docker compose -f $APP_DIR/docker-compose.yml logs --tail 50"
 fi

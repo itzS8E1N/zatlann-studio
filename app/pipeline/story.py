@@ -64,9 +64,9 @@ def st_sheets(job, only=None):
     story = _story(job)
     d = job.dir / "sheets"
     d.mkdir(exist_ok=True)
-    for ch in story.get("characters", []):
-        if only and ch["id"] not in only:
-            continue
+    todo = [c for c in story.get("characters", []) if not only or c["id"] in only]
+    for k, ch in enumerate(todo):
+        job.progress(k / len(todo) * 100, f"{k + 1}/{len(todo)}")
         job.log(f"🎨 Character sheet: {ch['name_my']}")
         out = d / f"{ch['id']}.png"
         if config.MOCK_MODE:
@@ -82,9 +82,9 @@ def st_images(job, only=None):
     story = _story(job)
     d = job.dir / "images"
     d.mkdir(exist_ok=True)
-    for sc in story.get("scenes", []):
-        if only and sc["n"] not in only:
-            continue
+    todo = [x for x in story.get("scenes", []) if not only or x["n"] in only]
+    for k, sc in enumerate(todo):
+        job.progress(k / len(todo) * 100, f"{k + 1}/{len(todo)}")
         job.log(f"🖼️ Scene {sc['n']} ပုံ ထုတ်နေတယ်...")
         out = d / f"s{sc['n']:02d}.png"
         if config.MOCK_MODE:
@@ -108,9 +108,9 @@ def st_animate(job, only=None):
     d = job.dir / "clips"
     d.mkdir(exist_ok=True)
     sec = int(job.load()["options"].get("sec", 8))
-    for sc in story.get("scenes", []):
-        if only and sc["n"] not in only:
-            continue
+    todo = [x for x in story.get("scenes", []) if not only or x["n"] in only]
+    for k, sc in enumerate(todo):
+        job.progress(k / len(todo) * 100, f"{k + 1}/{len(todo)}")
         img = job.dir / "images" / f"s{sc['n']:02d}.png"
         if not img.exists():
             raise RuntimeError(f"Scene {sc['n']} ပုံ မရှိသေးပါ")
@@ -132,9 +132,9 @@ def st_voices(job, only=None):
     story, voices = s["result"]["story"], s["result"].get("voices", {})
     d = job.dir / "voice"
     d.mkdir(exist_ok=True)
-    for sc in story.get("scenes", []):
-        if only and sc["n"] not in only:
-            continue
+    todo = [x for x in story.get("scenes", []) if not only or x["n"] in only]
+    for k, sc in enumerate(todo):
+        job.progress(k / len(todo) * 100, f"{k + 1}/{len(todo)}")
         job.log(f"🎙️ Scene {sc['n']} အသံ သွင်းနေတယ်...")
         lines, t = [], 0.3
         for i, dl in enumerate(sc.get("dialogue", [])):
@@ -154,41 +154,62 @@ def st_render(job):
     s = job.load()
     o, r = s["options"], s["result"]
     story = r["story"]
-    parts, subs, tops, t = [], [], [], 0.0
     d = job.dir / "render"
     d.mkdir(exist_ok=True)
-    names = {c["id"]: c["name_my"] for c in story.get("characters", [])}
-    for sc in story.get("scenes", []):
+    chars = story.get("characters", [])
+    names = {c["id"]: c["name_my"] for c in chars}
+    colors = {c["id"]: media.SPEAKER_COLORS[i % len(media.SPEAKER_COLORS)] for i, c in enumerate(chars)}
+    scenes = story.get("scenes", [])
+    parts, durs, per_scene = [], [], []
+    for k, sc in enumerate(scenes):
         clip = job.dir / "clips" / f"s{sc['n']:02d}.mp4"
         if not clip.exists():
             raise RuntimeError(f"Scene {sc['n']} video မရှိသေးပါ (Animation လုပ်ပါ သို့ Flow clip upload တင်ပါ)")
         job.log(f"🎬 Scene {sc['n']} ပေါင်းနေတယ်...")
+        job.progress(k / len(scenes) * 40, f"{k + 1}/{len(scenes)}")
         lines = r.get("audio", {}).get(str(sc["n"]), [])
         part, dur = media.make_scene(clip, [(ln["offset"], job.dir / ln["file"]) for ln in lines], d / f"p{sc['n']:02d}.mp4",
                                      ambient_volume=float(o.get("ambient_volume", 0.35)))
+        parts.append(part); durs.append(dur); per_scene.append((sc, lines, dur))
+
+    fade = 0.3 if o.get("transitions", True) else 0
+    joined, starts = media.concat_xfade(parts, durs, d / "joined.mp4", fade=fade,
+                                        progress=lambda pct: job.progress(40 + pct * 0.25))
+    total = starts[-1] + durs[-1]
+    subs, tops = [], []
+    for (sc, lines, dur), t in zip(per_scene, starts):
         for ln in lines:
             label = f"{names.get(ln['speaker'], '')}: " if o.get("speaker_names") else ""
-            subs.append({"start": t + ln["offset"], "end": t + ln["offset"] + ln["dur"], "text": label + ln["text"]})
+            subs.append({"start": t + ln["offset"], "end": t + ln["offset"] + ln["dur"], "text": label + ln["text"],
+                         "color": colors.get(ln["speaker"]) if o.get("speaker_colors", True) else None})
         if sc.get("screen_text"):
             tops.append({"start": t, "end": t + min(dur, 3.5), "text": sc["screen_text"]})
-        parts.append(part)
-        t += dur
-    joined = media.concat(parts, d / "joined.mp4")
     ass = media.write_ass(subs if o.get("subtitles", True) else [], job.dir / "subs.ass",
-                          font_size=int(o.get("font_size", 60)), margin_v=int(o.get("sub_margin", 330)), top_texts=tops)
+                          font_size=int(o.get("font_size", 60)), margin_v=int(o.get("sub_margin", 330)), top_texts=tops,
+                          style=o.get("sub_style", "classic"), animate=o.get("sub_animate", True))
     st = settings.load()
+    logo = settings.logo_path() if o.get("logo", True) else None
     out = job.dir / "final.mp4"
     job.log("🎬 စာတန်း + logo + music ထည့်ပြီး ထုတ်နေတယ်...")
-    media.render(joined, out, ass=ass, orig_volume=1.0, logo=settings.logo_path() if o.get("logo", True) else None,
-                 logo_opts=st, music=settings.music_path(o.get("music")) if o.get("music") else None,
-                 music_volume=float(o.get("music_volume", 0.1)), total=t)
+    media.render(joined, out, ass=ass, orig_volume=1.0, logo=logo, logo_opts=st,
+                 music=settings.music_path(o.get("music")) if o.get("music") else None,
+                 music_volume=float(o.get("music_volume", 0.1)), total=total,
+                 duck=True, voice_in_src=True, progress=lambda pct: job.progress(65 + pct * 0.33))
     media.thumbnail(out, job.dir / "final_thumb.jpg", 1.0)
+    job.log("🖼️ Cover ပုံ လုပ်နေတယ်...")
+    cover = job.dir / "cover.jpg"
+    try:
+        media.make_cover(joined, story.get("title_my", ""), cover, t=min(1.5, durs[0] / 2), logo=logo, logo_opts=st)
+    except Exception as e:
+        job.log(f"⚠️ Cover မရပါ: {str(e)[:120]}")
+        cover = None
     (job.dir / "caption.txt").write_text(
         f"{story.get('title_my', '')}\n\n{story.get('caption', '')}\n\nThumbnail prompt:\n{story.get('thumbnail_prompt', '')}\n",
         encoding="utf-8")
     job.mutate(lambda s_: s_["result"].update(final=job.url(out), final_thumb=job.url(job.dir / "final_thumb.jpg"),
-                                              caption_file=job.url(job.dir / "caption.txt"), total=t))
-    job.log(f"🎉 ပြီးပါပြီ! ({t:.0f} စက္ကန့်)")
+                                              caption_file=job.url(job.dir / "caption.txt"), total=total,
+                                              cover=job.url(cover) if cover else None))
+    job.log(f"🎉 ပြီးပါပြီ! ({total:.0f} စက္ကန့်)")
 
 
 STAGES = {"write": st_write, "sheets": st_sheets, "images": st_images, "animate": st_animate,
@@ -197,7 +218,7 @@ STAGES = {"write": st_write, "sheets": st_sheets, "images": st_images, "animate"
 
 def run_stages(job, names, only=None):
     for n in names:
-        job.update(stage=n)
+        job.update(stage=n, progress=None, progress_label=None)
         if n in ("write", "render"):
             STAGES[n](job)
         else:
