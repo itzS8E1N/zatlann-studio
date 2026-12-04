@@ -143,11 +143,18 @@ def st_voice(job):
     job.log(f"🎙️ အသံသွင်းနေတယ် ({tts.VOICE_BY_ID.get(voice, tts.VOICES[0])['name']})...")
     clips, subs = [], []
     t_cursor = 0.0
+    fell_back = False
     for i, seg in enumerate(segs):
         job.progress(i / max(1, len(segs)) * 100, f"{i + 1}/{len(segs)}")
         key = hashlib.sha1(json.dumps([seg["text"], voice, o.get("voice_style")], ensure_ascii=False).encode()).hexdigest()[:16]
         hits = [h for h in cache.glob(key + ".*") if h.stat().st_size > 200]
+        tts.pop_fallbacks()
         raw = hits[0] if hits else Path(tts.speak(seg["text"], voice, cache / f"{key}.mp3", style=o.get("voice_style")))
+        if tts.pop_fallbacks():
+            fell_back = True
+            tmp = vdir / f"fb{i:03d}{raw.suffix}"     # don't keep a stand-in voice in the cache
+            raw.replace(tmp)
+            raw = tmp
         nxt = segs[i + 1]["start"] if i + 1 < len(segs) else max(p["duration"], seg["end"]) + 3
         start = max(seg["start"], t_cursor)
         slot = max(0.8, nxt - start - 0.05)
@@ -155,6 +162,8 @@ def st_voice(job):
         clips.append((start, fitted))
         subs.append({"start": start, "end": start + d, "text": seg["text"]})
         t_cursor = start + d + 0.05
+    if fell_back:
+        job.log("⚠️ Gemini အသံ quota မရှိလို့ အခမဲ့ မြန်မာအသံ (နီလာ/သီဟ) နဲ့ အစားထိုး သွင်းထားတယ်")
     total = max(p["duration"], t_cursor)
     track = media.build_track(clips, total, vdir / "narration")
     job.mutate(lambda st: st["result"].update(subs=subs, narration=job.url(track), total=total, voice_dirty=False))

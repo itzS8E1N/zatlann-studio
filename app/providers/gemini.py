@@ -61,7 +61,7 @@ def _request(method, path, body=None, timeout=300, raw_url=None, tries=5):
                 time.sleep(2 * (attempt + 1))
                 continue
             if r.status_code == 429 or (r.status_code == 403 and "quota" in r.text.lower()):
-                last = QuotaError(f"key #{idx + 1} limit ပြည့်သွားပြီ: {r.text[:200]}")
+                last = QuotaError(f"Gemini key #{idx + 1} ရဲ့ quota ပြည့်နေတယ် — ခဏနေ ပြန်စမ်းပါ (သို့) Google AI Studio မှာ billing ဖွင့်ပါ")
                 break  # next key
             if r.status_code >= 500:
                 last = BusyError(f"Gemini server အလုပ်များနေတယ် ({r.status_code})")

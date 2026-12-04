@@ -63,5 +63,22 @@ def speak(text, voice_id, out: Path, style=None):
                 if attempt == 2:
                     raise
     out = out.with_suffix(".wav")
-    out.write_bytes(gemini.tts(text, v["voice"], style))
+    try:
+        out.write_bytes(gemini.tts(text, v["voice"], style))
+        return out
+    except gemini.GeminiError as e:
+        # Gemini voices need quota (often none on a free key) — fall back to the free Burmese Edge voice
+        sub = "thiha" if v["voice"] in MALE_GEMINI else "nilar"
+        _fallbacks.append((voice_id, sub, str(e)[:160]))
+        return speak(text, sub, out, style)
+
+
+MALE_GEMINI = {"Puck", "Charon", "Fenrir", "Orus"}
+_fallbacks = []
+
+
+def pop_fallbacks():
+    """Voices that were replaced by a free Edge voice since the last call."""
+    out = list(_fallbacks)
+    _fallbacks.clear()
     return out

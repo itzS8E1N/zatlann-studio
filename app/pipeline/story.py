@@ -142,6 +142,9 @@ def st_voices(job, only=None):
                 continue
             vid = voices.get(dl.get("speaker"), "nilar")
             p = tts.speak(dl["text"], vid, d / f"s{sc['n']:02d}_{i}.mp3", style=dl.get("emotion"))
+            if tts.pop_fallbacks() and not getattr(job, "_fb_logged", False):
+                job._fb_logged = True
+                job.log("⚠️ Gemini အသံ quota မရှိလို့ အခမဲ့ မြန်မာအသံ (နီလာ/သီဟ) နဲ့ အစားထိုး သွင်းထားတယ်")
             dur = media.duration(p)
             lines.append({"offset": t, "file": str(p.relative_to(job.dir)), "dur": dur,
                           "speaker": dl.get("speaker"), "text": dl["text"]})
