@@ -46,7 +46,7 @@ c_ok "Code: $APP_DIR"
 # 3) settings (.env) — only asked the first time
 IP="$(curl -4 -fsS --max-time 8 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
 # an .env without a password means an earlier run was cut off — ask again
-if [ -f .env ] && ! grep -qE '^APP_PASSWORD=.+' .env; then rm -f .env; fi
+if [ -f .env ] && { ! grep -qE '^APP_PASSWORD=.+' .env || grep -q '^APP_PASSWORD=change-me-123' .env; }; then rm -f .env; fi
 if [ ! -f .env ]; then
   echo
   c_info "Website password (Enter = make one for me):"
