@@ -45,8 +45,9 @@ c_ok "Code: $APP_DIR"
 
 # 3) settings (.env) — only asked the first time
 IP="$(curl -4 -fsS --max-time 8 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
+# an .env without a password means an earlier run was cut off — ask again
+if [ -f .env ] && ! grep -qE '^APP_PASSWORD=.+' .env; then rm -f .env; fi
 if [ ! -f .env ]; then
-  cp .env.example .env
   echo
   c_info "Website password (Enter = make one for me):"
   PW="$(ask '>' '')"; [ -n "$PW" ] || PW="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 12)"
@@ -55,6 +56,7 @@ if [ ! -f .env ]; then
   c_info "Domain, e.g. zatlann.duckdns.org (Enter = free ${IP//./-}.sslip.io):"
   DOMAIN="$(ask '>' "${IP//./-}.sslip.io")"
   AGENT="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
+  cp .env.example .env.tmp && mv .env.tmp .env
   sed -i "s|^APP_PASSWORD=.*|APP_PASSWORD=$PW|; s|^GEMINI_API_KEYS=.*|GEMINI_API_KEYS=$KEYS|; s|^DOMAIN=.*|DOMAIN=$DOMAIN|; s|^AGENT_API_KEY=.*|AGENT_API_KEY=$AGENT|" .env
   chmod 600 .env
 fi
