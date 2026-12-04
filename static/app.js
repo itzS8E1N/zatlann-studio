@@ -73,6 +73,8 @@ const MSG = [
   [/^⚠️ AI ပုံ မရပါ \((.*)\) — template နဲ့ လုပ်မယ်$/, "⚠️ No AI picture ($1) — using a template"],
   [/^ပုံ မရှိပါ — video ရွေးပါ သို့ ပုံ upload တင်ပါ$/, "No pictures — pick a video or upload images"],
   [/^ခေါင်းစဉ် ရေးပါ$/, "Write a title"],
+  [/^Gemini server အလုပ်များနေတယ် \((\d+)\)$/, "Gemini server is busy ($1)"],
+  [/^Gemini model တွေ အကုန် အလုပ်များနေတယ် — ခဏနေ 'ပြန်စမ်း' နှိပ်ပါ$/, "All Gemini models are busy — wait a bit, then press Try again"],
   [/^video ရွေးပါ သို့ ပုံ upload တင်ပါ$/, "Pick a video or upload pictures"],
   [/^video ရွေးပါ သို့ အကြောင်းအရာ ရေးပါ$/, "Pick a video or describe it"],
   [/^🖼️ Cover ပုံ လုပ်နေတယ်\.\.\.$/, "🖼️ Making the cover image..."],
@@ -281,10 +283,22 @@ function patchStatus(root, s, stages, names) {
     el.textContent = nm[stages[i]] || stages[i];
     el.className = i < idx || s.status === "done" ? "past" : i === idx && s.status !== "done" ? "cur" : "";
   });
-  const er = $(".errline", root); er.textContent = s.status === "error" ? "❌ " + tr(s.error) : ""; er.style.display = s.status === "error" ? "" : "none";
+  const er = $(".errline", root), errTxt = s.status === "error" ? "❌ " + tr(s.error) : "";
+  if (er.dataset.t !== errTxt + s.id) {
+    er.dataset.t = errTxt + s.id;
+    er.innerHTML = errTxt ? `<span>${esc(errTxt)}</span> <button class="mini retry" data-retry="${esc(s.id)}">🔄 ${L("ပြန်စမ်း", "Try again")}</button>` : "";
+  }
+  er.style.display = s.status === "error" ? "" : "none";
   const logHtml = (s.log || []).slice().reverse().map((l) => esc(tr(l.msg))).join("<br>");
   const lg = $(".log", root); if (lg.dataset.h !== logHtml) { lg.innerHTML = logHtml; lg.dataset.h = logHtml; }
 }
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-retry]"); if (!b) return;
+  busyBtn(b, async () => {
+    try { await api(`/api/jobs/${b.dataset.retry}/retry`, { method: "POST" }); toast(L("ပြန်စနေပြီ", "Running again")); [pollRecap, pollStory, pollThumb].forEach((f) => { try { f(); } catch (_) {} }); }
+    catch (er) { toast(er.message, true); }
+  });
+});
 function poll(key, fn, ms = 2500) { clearTimeout(state.timers[key]); state.timers[key] = setTimeout(fn, ms); }
 
 // ================= Function 1: Recap =================

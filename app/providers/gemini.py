@@ -24,6 +24,10 @@ class GeminiError(RuntimeError):
     pass
 
 
+class BusyError(GeminiError):
+    """Model overloaded (5xx) after all retries."""
+
+
 class QuotaError(GeminiError):
     pass
 
@@ -41,14 +45,14 @@ def _keys_in_order():
     return [(start + i) % len(keys) for i in range(len(keys))]
 
 
-def _request(method, path, body=None, timeout=300, raw_url=None):
+def _request(method, path, body=None, timeout=300, raw_url=None, tries=5):
     """Send a request, rotating keys on quota errors. Returns parsed JSON (or bytes for raw_url)."""
     global _key_idx
     last = None
     for idx in _keys_in_order():
         key = config.GEMINI_API_KEYS[idx]
         url = raw_url or f"{BASE}/{path}"
-        for attempt in range(3):
+        for attempt in range(tries):
             try:
                 r = httpx.request(method, url, json=body, timeout=timeout,
                                   headers={"x-goog-api-key": key}, follow_redirects=True)
@@ -60,8 +64,9 @@ def _request(method, path, body=None, timeout=300, raw_url=None):
                 last = QuotaError(f"key #{idx + 1} limit ပြည့်သွားပြီ: {r.text[:200]}")
                 break  # next key
             if r.status_code >= 500:
-                last = GeminiError(f"{r.status_code}: {r.text[:300]}")
-                time.sleep(3 * (attempt + 1))
+                last = BusyError(f"Gemini server အလုပ်များနေတယ် ({r.status_code})")
+                if attempt < tries - 1:
+                    time.sleep(min(4 * 2 ** attempt, 40))  # 4, 8, 16, 32 s
                 continue
             if r.status_code >= 400:
                 raise GeminiError(f"{r.status_code}: {r.text[:500]}")
@@ -114,7 +119,21 @@ def generate_text(prompt, media=None, as_json=True, system=None, temperature=0.9
         body["generationConfig"]["responseMimeType"] = "application/json"
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
-    resp = _request("POST", f"models/{config.GEMINI_TEXT_MODEL}:generateContent", body)
+    models = [config.GEMINI_TEXT_MODEL] + [m for m in config.GEMINI_TEXT_FALLBACKS if m != config.GEMINI_TEXT_MODEL]
+    resp, err = None, None
+    for i, model in enumerate(models):
+        try:
+            resp = _request("POST", f"models/{model}:generateContent", body, tries=5 if i == 0 else 3)
+            break
+        except BusyError as e:          # overloaded → try the next model
+            err = e
+        except GeminiError as e:
+            if "404" in str(e)[:5] and i:  # fallback name not available → skip it
+                err = err or e
+                continue
+            raise
+    if resp is None:
+        raise BusyError("Gemini model တွေ အကုန် အလုပ်များနေတယ် — ခဏနေ 'ပြန်စမ်း' နှိပ်ပါ") from err
     text = _first_text(resp)
     return parse_json(text) if as_json else text
 

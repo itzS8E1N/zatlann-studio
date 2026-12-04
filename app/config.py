@@ -43,6 +43,7 @@ ANTHROPIC_API_KEY = env("ANTHROPIC_API_KEY", "")
 
 # Model ids change often — keep them here so they can be updated without code changes.
 GEMINI_TEXT_MODEL = env("GEMINI_TEXT_MODEL", "gemini-flash-latest")
+GEMINI_TEXT_FALLBACKS = [m.strip() for m in env("GEMINI_TEXT_FALLBACKS", "gemini-3.5-flash,gemini-flash-lite-latest").split(",") if m.strip()]
 GEMINI_IMAGE_MODEL = env("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
 GEMINI_TTS_MODEL = env("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
 GEMINI_VIDEO_MODEL = env("GEMINI_VIDEO_MODEL", "gemini-omni-1.1-flash")

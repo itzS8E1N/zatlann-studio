@@ -276,6 +276,26 @@ def recap_rerun(jid: str, data: dict = Body(...)):
     return {"ok": True}
 
 
+@app.post("/api/jobs/{jid}/retry")
+def job_retry(jid: str):
+    """Run a failed job again from the stage where it stopped."""
+    j = _job(jid)
+    _busy(j)
+    st = j.load()
+    kind, stage = st.get("kind"), st.get("stage") or ""
+    if kind == "recap":
+        start = stage if stage in recap.STAGES else "download"
+        jobs.run(j, start, recap.run_from, start)
+    elif kind == "story":
+        start = stage if stage in story.STAGES else "write"
+        jobs.run(j, start, story.run_stages, [start], done_status="ready")
+    elif kind == "thumb":
+        jobs.run(j, "thumb", thumb.run)
+    else:
+        raise HTTPException(400)
+    return {"ok": True}
+
+
 # ---------------- Function 2: AI story ----------------
 
 @app.post("/api/story")
