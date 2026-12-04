@@ -10,6 +10,7 @@ APP_DIR_DEFAULT="/opt/zatlann-studio"
 c_ok() { printf '\033[1;32m%s\033[0m\n' "$*"; }
 c_info() { printf '\033[1;36m%s\033[0m\n' "$*"; }
 c_warn() { printf '\033[1;33m%s\033[0m\n' "$*"; }
+rand() { head -c 2000 /dev/urandom | tr -dc 'A-Za-z0-9' | cut -c1-"$1"; }  # no SIGPIPE under pipefail
 ask() { # ask "question" default -> answer (reads from the keyboard even when piped from curl)
   local q="$1" def="${2:-}" ans=""
   if [ -r /dev/tty ]; then read -r -p "$q " ans < /dev/tty || true; fi
@@ -49,13 +50,18 @@ IP="$(curl -4 -fsS --max-time 8 https://api.ipify.org 2>/dev/null || hostname -I
 if [ -f .env ] && { ! grep -qE '^APP_PASSWORD=.+' .env || grep -q '^APP_PASSWORD=change-me-123' .env; }; then rm -f .env; fi
 if [ ! -f .env ]; then
   echo
-  c_info "Website password (Enter = make one for me):"
-  PW="$(ask '>' '')"; [ -n "$PW" ] || PW="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 12)"
-  c_info "Gemini API key(s) from aistudio.google.com/apikey — comma separated (Enter = add later):"
-  KEYS="$(ask '>' '')"
-  c_info "Domain, e.g. zatlann.duckdns.org (Enter = free ${IP//./-}.sslip.io):"
-  DOMAIN="$(ask '>' "${IP//./-}.sslip.io")"
-  AGENT="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
+  # answers can also come from the environment: APP_PASSWORD=.. GEMINI_API_KEYS=.. DOMAIN=.. bash install.sh
+  PW="${APP_PASSWORD:-}"; KEYS="${GEMINI_API_KEYS:-}"; DOMAIN="${DOMAIN:-}"
+  if [ -z "$PW" ]; then c_info "Website password (Enter = make one for me):"; PW="$(ask '>' '')"; fi
+  [ -n "$PW" ] || PW="$(rand 12)"
+  if [ -z "$KEYS" ] && [ -z "${APP_PASSWORD:-}" ]; then
+    c_info "Gemini API key(s) from aistudio.google.com/apikey — comma separated (Enter = add later):"; KEYS="$(ask '>' '')"
+  fi
+  if [ -z "$DOMAIN" ] && [ -z "${APP_PASSWORD:-}" ]; then
+    c_info "Domain, e.g. zatlann.duckdns.org (Enter = free ${IP//./-}.sslip.io):"; DOMAIN="$(ask '>' '')"
+  fi
+  [ -n "$DOMAIN" ] || DOMAIN="${IP//./-}.sslip.io"
+  AGENT="$(rand 32)"
   cp .env.example .env.tmp && mv .env.tmp .env
   sed -i "s|^APP_PASSWORD=.*|APP_PASSWORD=$PW|; s|^GEMINI_API_KEYS=.*|GEMINI_API_KEYS=$KEYS|; s|^DOMAIN=.*|DOMAIN=$DOMAIN|; s|^AGENT_API_KEY=.*|AGENT_API_KEY=$AGENT|" .env
   chmod 600 .env
