@@ -148,10 +148,13 @@ def st_voice(job):
     clips, subs = [], []
     t_cursor = 0.0
     fell_back = False
+    own = 0
     for i, seg in enumerate(segs):
         job.progress(i / max(1, len(segs)) * 100, f"{i + 1}/{len(segs)}")
         key = voice_key(seg["text"], voice, o.get("voice_style"))
-        hits = [h for h in cache.glob(key + ".*") if h.stat().st_size > 200]
+        mine = job.dir / "voice_rec" / f"{voice_key(seg['text'], 'rec')}.wav"   # the creator's own recording wins
+        hits = [mine] if mine.exists() else [h for h in cache.glob(key + ".*") if h.stat().st_size > 200]
+        own += mine.exists()
         tts.pop_fallbacks()
         raw = hits[0] if hits else Path(tts.speak(seg["text"], voice, cache / f"{key}.mp3", style=o.get("voice_style")))
         if tts.pop_fallbacks():
@@ -166,6 +169,8 @@ def st_voice(job):
         clips.append((start, fitted))
         subs.append({"start": start, "end": start + d, "text": seg["text"]})
         t_cursor = start + d + 0.05
+    if own:
+        job.log(f"🎙️ ကိုယ့်အသံ {own}/{len(segs)} ကြောင်း သုံးထားတယ်")
     if fell_back:
         job.log("⚠️ Gemini အသံ quota မရှိလို့ အခမဲ့ မြန်မာအသံ (နီလာ/သီဟ) နဲ့ အစားထိုး သွင်းထားတယ်")
     total = max(p["duration"], t_cursor)

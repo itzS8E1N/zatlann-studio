@@ -8,7 +8,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from . import auth, config, editor, jobs, settings, vids
-from .pipeline import movie, recap, story, thumb
+from .pipeline import media, movie, recap, story, thumb
 from .providers import claude, gemini, tts
 
 app = FastAPI(title="ZatLann Studio")
@@ -387,6 +387,50 @@ def recap_revoice(jid: str, data: dict = Body(default={})):
         editor.save(j, data)
     j.mutate(lambda s_: s_["result"].update(voice_dirty=True))
     jobs.run(j, "voice", recap.run_edit, False)
+    return {"ok": True}
+
+
+@app.post("/api/recap/{jid}/record")
+async def recap_record(jid: str, text: str = Form(...), file: UploadFile = File(...)):
+    """Save the creator's own recording of one line; it replaces the AI voice for that line."""
+    j = _recap_job(jid)
+    text = text.strip()
+    if not text:
+        raise HTTPException(400, "စာ မရှိပါ")
+    d = j.dir / "voice_rec"
+    d.mkdir(exist_ok=True)
+    key = recap.voice_key(text, "rec")
+    raw = d / f"{key}.in"
+    raw.write_bytes(await file.read())
+    out = d / f"{key}.wav"
+    try:   # trim silence at both ends, gentle denoise, even loudness
+        media.run(["-i", raw, "-af", "highpass=f=70,afftdn=nf=-25,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.08,"
+                   "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.12,areverse,loudnorm=I=-16:TP=-1.5",
+                   "-ar", "44100", "-ac", "1", out])
+    except Exception:
+        raise HTTPException(400, "အသံဖိုင် မဖတ်နိုင်ပါ — ပြန်သွင်းပါ")
+    finally:
+        raw.unlink(missing_ok=True)
+    if media.duration(out) < 0.2:
+        out.unlink(missing_ok=True)
+        raise HTTPException(400, "အသံ မကြားရပါ — mic ကို စစ်ပြီး ပြန်သွင်းပါ")
+
+    def f(s_):
+        r = s_["result"]
+        texts = [t for t in r.get("rec_texts", []) if t != text] + [text]
+        r.update(rec_texts=texts, voice_dirty=True)
+        if r.get("final"):
+            r["final_stale"] = True
+    j.mutate(f)
+    return {"ok": True, "url": j.url(out), "seconds": round(media.duration(out), 2)}
+
+
+@app.post("/api/recap/{jid}/record/delete")
+def recap_record_delete(jid: str, data: dict = Body(...)):
+    j = _recap_job(jid)
+    text = str(data.get("text") or "").strip()
+    (j.dir / "voice_rec" / f"{recap.voice_key(text, 'rec')}.wav").unlink(missing_ok=True)
+    j.mutate(lambda s_: s_["result"].update(rec_texts=[t for t in s_["result"].get("rec_texts", []) if t != text], voice_dirty=True))
     return {"ok": True}
 
 

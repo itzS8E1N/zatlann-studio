@@ -28,7 +28,7 @@ async function openEditor(jobId) {
     opts: { ...DEF, ...pick(meta.settings || {}, ["logo_pos", "logo_width", "logo_opacity"]), ...pick(s.options || {}, Object.keys(DEF)) },
     subs: r.subs || [], total: r.total || r.probe.duration, voiceDirty: !!r.voice_dirty,
     t: 0, playing: false, tab: "text", selSeg: -1, selReg: -1, undo: [], redo: [], chat: [], saved: true, mode: "live",
-    final: r.final, finalStale: !!r.final_stale, busy: false,
+    final: r.final, finalStale: !!r.final_stale, busy: false, rec: new Set(r.rec_texts || []),
   });
   if (E.opts.sub_margin === undefined || E.opts.sub_margin === null) E.opts.sub_margin = "auto";
   build();
@@ -460,6 +460,8 @@ function renderPanel() {
   let h = "";
   if (E.tab === "text") {
     h = `<div class="ed-voicebar${E.voiceDirty ? " show" : ""}" id="edVoiceBar"><span>🎙️ ${L("စာသား ပြောင်းထားလို့ အသံကို update လုပ်ရမယ်", "Text changed — update the voice")}</span><button class="mini ok" id="edRevoice">${L("အသံ Update", "Update voice")}</button></div>
+      <button class="ed-recall" id="edRecAll"><i>🎙️</i><span><b>${L("ကိုယ့်အသံနဲ့ သွင်းမယ်", "Record with my own voice")}</b>
+        <small>${L("အခမဲ့ · စာကြောင်းတွေ တစ်ကြောင်းချင်း ပေါ်လာမယ်၊ ဖတ်ပြီး Space နှိပ်ရုံပဲ", "Free · lines appear one by one — read, then press Space")} · ${E.segs.filter((x) => E.rec.has(x.text)).length}/${E.segs.length}</small></span></button>
       <label class="ed-field"><span>${L("Hook ခေါင်းစဉ် (အပေါ်ဆုံးမှာ ပြမယ်)", "Hook title (shown at the top)")}</span><input id="edTitle" value="${esc(E.title)}"></label>
       <div class="sg-list" id="sgList">${E.segs.map(segRow).join("")}</div>
       <button class="mini ed-add" id="sgAdd">＋ ${L("ဒီနေရာမှာ စာကြောင်းထည့်", "Add a line here")} (${fmt(E.t)})</button>`;
@@ -516,6 +518,8 @@ const segRow = (s, i) => `<div class="sg-row${i === E.selSeg ? " sel" : ""}" dat
   <div class="sg-meta"><button class="sg-time" data-seek="${i}" title="${L("ဒီနေရာ ဖွင့်", "Play from here")}">▶ ${fmt(s.start)}</button>
     <span class="sg-dur">${(s.end - s.start).toFixed(1)}s</span>
     <span class="sg-tools"><button class="ed-icon sm" data-nudge="${i}:-0.2" title="-0.2s">⟨</button><button class="ed-icon sm" data-nudge="${i}:0.2" title="+0.2s">⟩</button>
+    <button class="ed-icon sm rec-b${E.rec.has(s.text) ? " has" : ""}" data-rec="${i}" title="${E.rec.has(s.text) ? L("ကိုယ့်အသံ သွင်းပြီး — ပြန်သွင်းမယ်", "Recorded — record again") : L("ကိုယ့်အသံနဲ့ သွင်း", "Record my voice")}">🎙️</button>
+    ${E.rec.has(s.text) ? `<button class="ed-icon sm" data-recdel="${i}" title="${L("ကိုယ့်အသံ ဖျက် (AI အသံ ပြန်သုံး)", "Remove my recording (use the AI voice)")}">↺</button>` : ""}
     <button class="ed-icon sm" data-split="${i}" title="${L("ခွဲ", "Split")}">✂</button><button class="ed-icon sm danger" data-del="${i}" title="${L("ဖျက်", "Delete")}">🗑</button></span></div>
   <textarea rows="2" data-text="${i}">${esc(s.text)}</textarea></div>`;
 const regRow = (r, i) => `<div class="bl-row${i === E.selReg ? " sel" : ""}" data-sel="${i}"><b>#${i + 1}</b>
@@ -555,6 +559,13 @@ function bindPanel() {
   $$("[data-split]", p).forEach((b) => b.onclick = () => splitSeg(+b.dataset.split));
   $$("[data-nudge]", p).forEach((b) => b.onclick = () => { const [i, d] = b.dataset.nudge.split(":"); change(() => { const s = E.segs[+i]; s.start = Math.max(0, +(s.start + +d).toFixed(2)); s.end = +(s.end + +d).toFixed(2); }, { voice: true }); renderPanel(); });
   if ($("#sgAdd")) $("#sgAdd").onclick = addSegAtPlayhead;
+  if ($("#edRecAll")) $("#edRecAll").onclick = () => openPrompter(Math.max(0, E.selSeg));
+  $$("[data-rec]", p).forEach((b) => b.onclick = () => recOne(+b.dataset.rec, b));
+  $$("[data-recdel]", p).forEach((b) => b.onclick = () => busyBtn(b, async () => {
+    const t = E.segs[+b.dataset.recdel].text;
+    try { await api(`/api/recap/${E.id}/record/delete`, { json: { text: t } }); E.rec.delete(t); E.voiceDirty = true; renderPanel(); }
+    catch (e) { toast(e.message, true); }
+  }));
   // blur tab
   $$("[data-sel]", p).forEach((r) => r.onclick = (e) => { if (e.target.closest("button")) return; const i = +r.dataset.sel; selectReg(i, false); seek(E.regs[i].start + 0.01); });
   $$("[data-from]", p).forEach((b) => b.onclick = () => { const i = +b.dataset.from; change(() => { E.regs[i].start = +E.t.toFixed(2); if (E.regs[i].end <= E.regs[i].start) E.regs[i].end = E.total + 1; }); renderPanel(); });
@@ -604,6 +615,129 @@ function splitSeg(i) {
     E.segs.splice(i, 1, { start: s.start, end: mid, text: words.slice(0, half).join(" ") || s.text }, { start: mid + 0.05, end: s.end, text: words.slice(half).join(" ") || "…" });
   }, { voice: true });
   renderPanel();
+}
+
+// ---------------------------------------------------------------- record my own voice (free)
+const R = { stream: null, rec: null, chunks: [], t0: 0 };
+async function mic() {
+  if (R.stream && R.stream.active) return R.stream;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error(L("ဒီ browser မှာ mic သုံးလို့ မရပါ", "This browser can't use the microphone"));
+  try { R.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch (e) { throw new Error(L("Mic ခွင့်ပြုချက် လိုတယ် — browser ရဲ့ address bar က 🔒 ကနေ Microphone ကို Allow ပေးပါ", "Microphone permission is needed — allow it from the 🔒 in the address bar")); }
+  return R.stream;
+}
+function recMime() { for (const m of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"]) if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m; return ""; }
+async function recStart() {
+  const st = await mic();
+  R.chunks = []; const mime = recMime();
+  R.rec = new MediaRecorder(st, mime ? { mimeType: mime } : undefined);
+  R.rec.ondataavailable = (e) => e.data.size && R.chunks.push(e.data);
+  R.rec.start(); R.t0 = performance.now();
+}
+function recStop() {
+  return new Promise((res) => {
+    if (!R.rec || R.rec.state === "inactive") return res(null);
+    R.rec.onstop = () => res(new Blob(R.chunks, { type: R.rec.mimeType || "audio/webm" }));
+    R.rec.stop();
+  });
+}
+async function recUpload(i, blob) {
+  const t = E.segs[i].text, fd = new FormData();
+  fd.append("text", t); fd.append("file", blob, "line." + (blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm"));
+  const r = await api(`/api/recap/${E.id}/record`, { method: "POST", body: fd });
+  E.rec.add(t); E.voiceDirty = true;
+  return r;
+}
+async function recOne(i, btn) {
+  if (R.rec && R.rec.state === "recording") {
+    btn.classList.remove("live");
+    const blob = await recStop();
+    try { await recUpload(i, blob); toast("🎙️ " + L(`စာကြောင်း ${i + 1} သွင်းပြီး`, `Line ${i + 1} recorded`)); }
+    catch (e) { toast(e.message, true); }
+    renderPanel(); refreshPanelBits(); return;
+  }
+  try { await recStart(); } catch (e) { return toast(e.message, true); }
+  pause(); seek(E.segs[i].start + 0.01);
+  btn.classList.add("live"); btn.title = L("ပြီးရင် ပြန်နှိပ်ပါ", "Click again to stop");
+  toast("🔴 " + L("သွင်းနေတယ် — ဖတ်ပြီးရင် 🎙️ ကို ပြန်နှိပ်ပါ", "Recording — click 🎙️ again when done"));
+}
+
+// teleprompter: one line at a time, Space = next
+function openPrompter(start) {
+  pause();
+  const el = document.createElement("div");
+  el.id = "edRec"; el.className = "ed-rec";
+  el.innerHTML = `<div class="rec-card glass">
+    <header><b>🎙️ ${L("ကိုယ့်အသံနဲ့ သွင်းမယ်", "Record my voice")}</b><span id="recPos" class="small"></span><button class="ed-icon" id="recX">✕</button></header>
+    <div class="rec-prev small" id="recPrev"></div>
+    <div class="rec-line" id="recLine"></div>
+    <div class="rec-next small" id="recNext"></div>
+    <div class="rec-meter"><i id="recLvl"></i></div>
+    <div class="rec-stat"><span id="recDot" class="dot"></span><span id="recTime">0.0s</span><span id="recHint" class="small"></span></div>
+    <div class="rec-btns">
+      <button id="recBack">⏮</button>
+      <button id="recRedo">↺ ${L("ပြန်သွင်း", "Redo")}</button>
+      <button class="ok big-rec" id="recGo"></button>
+      <button id="recSkip">${L("ကျော်", "Skip")} ⏭</button>
+    </div>
+    <p class="small rec-tip">${L("Space = နောက်တစ်ကြောင်း · R = ပြန်သွင်း · Esc = ပိတ် · အသံတိတ်ရာ နေရာမှာ သွင်းပါ", "Space = next · R = redo · Esc = close · record somewhere quiet")}</p>
+  </div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add("in"));
+  const P = { i: clamp(start, 0, E.segs.length - 1), live: false, done: 0, raf: 0, pending: [] };
+  const show = () => {
+    const s = E.segs[P.i];
+    $("#recPos").textContent = `${P.i + 1} / ${E.segs.length}`;
+    $("#recPrev").textContent = P.i > 0 ? E.segs[P.i - 1].text : "";
+    $("#recNext").textContent = P.i < E.segs.length - 1 ? E.segs[P.i + 1].text : "";
+    const ln = $("#recLine"); ln.textContent = s.text; ln.classList.remove("swap"); void ln.offsetWidth; ln.classList.add("swap");
+    $("#recHint").textContent = E.rec.has(s.text) ? "✓ " + L("သွင်းပြီးသား", "already recorded") : `~${(s.end - s.start).toFixed(1)}s`;
+    $("#recGo").textContent = P.live ? "✓ " + L("ပြီး · နောက်တစ်ကြောင်း", "Done · next") : "⏺ " + L("စသွင်းမယ်", "Start");
+    el.classList.toggle("live", P.live);
+    seek(s.start + 0.01);
+  };
+  const meter = async () => {
+    try {
+      const st = await mic(); const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(st).connect(an);
+      const buf = new Uint8Array(an.fftSize); P.ac = ac;
+      const tick = () => { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128)); $("#recLvl").style.width = Math.min(100, m * 1.6) + "%";
+        if (P.live) $("#recTime").textContent = ((performance.now() - R.t0) / 1000).toFixed(1) + "s"; P.raf = requestAnimationFrame(tick); };
+      tick();
+    } catch (e) { toast(e.message, true); }
+  };
+  const begin = async () => { try { await recStart(); P.live = true; show(); } catch (e) { toast(e.message, true); } };
+  const finishLine = async (advance) => {
+    const i = P.i, blob = await recStop(); P.live = false;
+    if (blob && blob.size > 500) {
+      P.pending.push(recUpload(i, blob).then(() => { P.done++; if (E.tab === "text") renderPanel(); }).catch((e) => toast(`#${i + 1}: ` + e.message, true)));
+    }
+    if (advance) {
+      if (P.i < E.segs.length - 1) { P.i++; await begin(); }
+      else { show(); close(true); }
+    } else show();
+  };
+  const close = (finished) => {
+    if (P.live) recStop();
+    cancelAnimationFrame(P.raf); if (P.ac) P.ac.close();
+    if (R.stream) { R.stream.getTracks().forEach((t) => t.stop()); R.stream = null; }
+    document.removeEventListener("keydown", key, true);
+    el.classList.remove("in"); setTimeout(() => el.remove(), 250);
+    Promise.allSettled(P.pending).then(() => { renderPanel(); refreshPanelBits();
+      if (P.done && E.voiceDirty) { toast("🎙️ " + L("ကိုယ့်အသံတွေ ထည့်ပြီး narration ပြန်ပေါင်းနေတယ်...", "Putting your recordings into the narration...")); runJob("revoice"); } });
+  };
+  const key = (e) => {
+    if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); P.live ? finishLine(true) : begin(); }
+    else if (e.key.toLowerCase() === "r") { e.preventDefault(); e.stopPropagation(); if (P.live) { recStop().then(begin); } else begin(); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(false); }
+  };
+  document.addEventListener("keydown", key, true);
+  $("#recGo").onclick = () => (P.live ? finishLine(true) : begin());
+  $("#recRedo").onclick = () => (P.live ? recStop().then(begin) : begin());
+  $("#recSkip").onclick = async () => { if (P.live) { await recStop(); P.live = false; } if (P.i < E.segs.length - 1) { P.i++; show(); } };
+  $("#recBack").onclick = async () => { if (P.live) { await recStop(); P.live = false; } if (P.i > 0) { P.i--; show(); } };
+  $("#recX").onclick = () => close(false);
+  show(); meter();
 }
 
 // ---------------------------------------------------------------- AI assistant

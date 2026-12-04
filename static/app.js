@@ -75,6 +75,7 @@ const MSG = [
   [/^ပုံ မရှိပါ — video ရွေးပါ သို့ ပုံ upload တင်ပါ$/, "No pictures — pick a video or upload images"],
   [/^ခေါင်းစဉ် ရေးပါ$/, "Write a title"],
   [/^Gemini server အလုပ်များနေတယ် \((\d+)\)$/, "Gemini server is busy ($1)"],
+  [/^🎙️ ကိုယ့်အသံ (\d+)\/(\d+) ကြောင်း သုံးထားတယ်$/, "🎙️ Using your own voice for $1/$2 lines"],
   [/^📝 ဇာတ်ကား တစ်ကားလုံးကို နားထောင်နေတယ် \((\d+) ပိုင်း\)\.\.\.$/, "📝 Listening to the whole movie ($1 chunks)..."],
   [/^🎬 ဇာတ်လမ်းကို နားလည်ပြီး Part (\d+) ပိုင်း ခွဲရေးနေတယ်\.\.\.$/, "🎬 Understanding the story and writing $1 parts..."],
   [/^✅ Part (\d+) ပိုင်း ရေးပြီး — တစ်ပိုင်းချင်း ထုတ်တော့မယ်$/, "✅ $1 parts written — making them one by one"],
