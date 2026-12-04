@@ -1,6 +1,8 @@
 """Function 1: link → download → duplicate check → transcript → Burmese → voice recap → blur text → subtitles → logo → export."""
+import hashlib
 import json
 import shutil
+from pathlib import Path
 
 from .. import config, prompts, settings
 from ..providers import llm, tts
@@ -134,14 +136,18 @@ def st_voice(job):
     o, p = s["options"], s["result"]["probe"]
     segs = s["result"]["script"]["segments"]
     vdir = job.dir / "voice"
-    shutil.rmtree(vdir, ignore_errors=True)
-    vdir.mkdir()
-    job.log(f"🎙️ အသံသွင်းနေတယ် ({tts.VOICE_BY_ID.get(o.get('voice'), tts.VOICES[0])['name']})...")
+    vdir.mkdir(exist_ok=True)   # keep the old narration until the new one is ready
+    cache = job.dir / "voice_cache"   # unchanged lines are not spoken again when you edit
+    cache.mkdir(exist_ok=True)
+    voice = o.get("voice", "nilar")
+    job.log(f"🎙️ အသံသွင်းနေတယ် ({tts.VOICE_BY_ID.get(voice, tts.VOICES[0])['name']})...")
     clips, subs = [], []
     t_cursor = 0.0
     for i, seg in enumerate(segs):
         job.progress(i / max(1, len(segs)) * 100, f"{i + 1}/{len(segs)}")
-        raw = tts.speak(seg["text"], o.get("voice", "nilar"), vdir / f"s{i:03d}.mp3", style=o.get("voice_style"))
+        key = hashlib.sha1(json.dumps([seg["text"], voice, o.get("voice_style")], ensure_ascii=False).encode()).hexdigest()[:16]
+        hits = [h for h in cache.glob(key + ".*") if h.stat().st_size > 200]
+        raw = hits[0] if hits else Path(tts.speak(seg["text"], voice, cache / f"{key}.mp3", style=o.get("voice_style")))
         nxt = segs[i + 1]["start"] if i + 1 < len(segs) else max(p["duration"], seg["end"]) + 3
         start = max(seg["start"], t_cursor)
         slot = max(0.8, nxt - start - 0.05)
@@ -151,7 +157,7 @@ def st_voice(job):
         t_cursor = start + d + 0.05
     total = max(p["duration"], t_cursor)
     track = media.build_track(clips, total, vdir / "narration")
-    job.mutate(lambda st: st["result"].update(subs=subs, narration=job.url(track), total=total))
+    job.mutate(lambda st: st["result"].update(subs=subs, narration=job.url(track), total=total, voice_dirty=False))
     job.log("✅ အသံ ရပြီ")
 
 
@@ -211,7 +217,9 @@ def st_render(job):
     job.log("🎬 video ထုတ်နေတယ် (blur + မြန်မာစာတန်း + logo)...")
     # subtitle height: sit on top of a blurred caption band if there is one in the lower half
     margin_v = 300
-    if p["width"] and p["height"]:
+    if o.get("sub_margin") not in (None, "", "auto"):
+        margin_v = int(max(60, min(1500, float(o["sub_margin"]))))
+    elif p["width"] and p["height"]:
         out_scale = min(config.OUT_W / p["width"], config.OUT_H / p["height"])
         if abs(p["width"] / p["height"] - 9 / 16) < 0.08:
             out_scale = max(config.OUT_W / p["width"], config.OUT_H / p["height"])
@@ -222,10 +230,12 @@ def st_render(job):
             center = off_y + (g["y"] + g["h"] / 2) * p["height"] * out_scale
             margin_v = int(max(120, min(900, config.OUT_H - center - 60)))
     subs = r.get("subs", []) if o.get("subtitles", True) else []
-    top = [{"start": 0, "end": 3.0, "text": r["script"].get("title_my", "")}] if o.get("hook_title") else []
+    top = [{"start": 0, "end": float(o.get("hook_seconds", 3.0)), "text": r["script"].get("title_my", "")}] if o.get("hook_title") else []
     ass = media.write_ass(subs, job.dir / "subs.ass", font_size=int(o.get("font_size", 62)), margin_v=margin_v, top_texts=top,
-                          style=o.get("sub_style", "classic"), animate=o.get("sub_animate", True))
+                          style=o.get("sub_style", "classic"), animate=o.get("sub_animate", True),
+                          color=o.get("sub_color"), top_color=o.get("hook_color"))
     st = settings.load()
+    st.update({k: o[k] for k in ("logo_pos", "logo_width", "logo_opacity") if o.get(k) not in (None, "")})
     logo = settings.logo_path() if o.get("logo", True) else None
     music = settings.music_path(o.get("music")) if o.get("music") else None
     out = job.dir / "final.mp4"
@@ -235,6 +245,12 @@ def st_render(job):
                  orig_volume=float(o.get("orig_volume", 0.3)), logo=logo, logo_opts=st,
                  music=music, music_volume=float(o.get("music_volume", 0.08)), total=r.get("total"),
                  duck=o.get("duck", True), progress=lambda pct: job.progress(pct * 0.95))
+    t0, t1 = float(o.get("trim_start") or 0), float(o.get("trim_end") or 0)
+    if t0 > 0.05 or t1 > 0:
+        job.log("✂️ အစ/အဆုံး ဖြတ်နေတယ်...")
+        cut = job.dir / "final_cut.mp4"
+        media.trim(out, cut, t0, t1 if t1 > t0 + 0.5 else None)
+        cut.replace(out)
     media.thumbnail(out, job.dir / "final_thumb.jpg", 1.5)
     job.log("🖼️ Cover ပုံ လုပ်နေတယ်...")
     cover = job.dir / "cover.jpg"
@@ -249,7 +265,7 @@ def st_render(job):
     (job.dir / "caption.txt").write_text(
         f"{r['script'].get('title_my', '')}\n\n{r['script'].get('caption', '')}\n\nCover prompt:\n{r['script'].get('thumbnail_prompt', '')}\n",
         encoding="utf-8")
-    job.mutate(lambda st_: st_["result"].update(final=job.url(out), final_thumb=job.url(job.dir / "final_thumb.jpg"),
+    job.mutate(lambda st_: st_["result"].update(final=job.url(out), final_thumb=job.url(job.dir / "final_thumb.jpg"), final_stale=False,
                                                 caption_file=job.url(job.dir / "caption.txt"),
                                                 cover=job.url(cover) if cover else None))
     job.log("🎉 ပြီးပါပြီ! Download လုပ်လို့ရပြီ")
@@ -268,6 +284,18 @@ def run_from(job, start="download"):
             nxt = STAGES[STAGES.index(name) + 1]
             job.update(next_stage=nxt)
             return res
+    return "done"
+
+
+def run_edit(job, export=True):
+    """Editor: speak only what changed, then (optionally) export again. Text detection is not re-run."""
+    s = job.load()
+    if s["result"].get("voice_dirty") or not (job.dir / "voice" / "narration.wav").exists():
+        job.update(stage="voice", progress=None, progress_label=None)
+        st_voice(job)
+    if export:
+        job.update(stage="render", progress=None, progress_label=None)
+        st_render(job)
     return "done"
 
 

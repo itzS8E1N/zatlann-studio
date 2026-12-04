@@ -336,7 +336,7 @@ async function pollRecap(force) {
   }
   $(".jt", view).textContent = s.title;
   patchStatus($("#recapStatus"), s, RSTAGES, RNAMES);
-  const sig = [s.status, LANG, r.final || "", r.cover || "", r.check ? 1 : 0, r.script ? r.script.segments.length : 0].join("|");
+  const sig = [s.status, LANG, r.final || "", r.cover || "", r.final_stale ? 1 : 0, r.check ? 1 : 0, r.script ? r.script.segments.length : 0].join("|");
   const editing = recapDirty && (s.status === "review_script" || s.status === "need_choice");
   if (view.dataset.sig !== sig && !editing) {
     const first = !view.dataset.sig;
@@ -345,7 +345,7 @@ async function pollRecap(force) {
     let h = "";
     if (s.status === "need_choice" && r.check) h += choiceView(r);
     if (s.status === "review_script" && r.script) h += scriptView(s);
-    if (s.status === "done" && r.final) h += finalRecapView(s);
+    if ((s.status === "done" || s.status === "error") && r.final) h += finalRecapView(s);
     const body = $("#recapBody");
     body.innerHTML = h;
     $$(".card", body).forEach((c, i) => { c.classList.add("enter"); c.style.setProperty("--i", i); });
@@ -389,7 +389,11 @@ const coverBlock = (r, name) => r.cover ? `<div class="coverbox"><img src="${r.c
 const segRow = (x) => `<div class="seg"><input type="number" step="0.1" value="${(+x.start).toFixed(1)}"><input type="number" step="0.1" value="${(+x.end).toFixed(1)}"><textarea rows="2">${esc(x.text)}</textarea><button class="mini danger" data-del>✕</button></div>`;
 function finalRecapView(s) {
   const r = s.result, sc = r.script || {};
-  return `<div class="card glass"><h2>🎉 ${L("ပြီးပါပြီ", "Done")}</h2><div class="final">
+  return `<div class="card glass"><h2>🎉 ${L("ပြီးပါပြီ", "Done")}</h2>
+    <button class="edit-cta glass" data-edit="${esc(s.id)}"><i>✏️</i><span><b>${L("Editor ဖွင့်ပြီး ပြင်မယ်", "Open the editor")}</b>
+      <small>${L("Preview ကြည့်ရင်း စာတန်း၊ blur၊ အသံ၊ logo ပြင် — ✨ Assistant ကိုလည်း ခိုင်းလို့ရတယ်", "Preview while you fix captions, blur, audio, logo — or ask ✨ Assistant")}</small></span><span class="go-arrow">→</span></button>
+    ${r.final_stale ? `<p class="small" style="color:var(--warn)">⚠️ ${L("Editor မှာ ပြင်ထားတာတွေ ရှိတယ် — Editor ထဲက Export နှိပ်မှ video အသစ် ရမယ်", "You have edits that aren't exported yet — press Export in the editor")}</p>` : ""}
+    <div class="final">
     <div class="media-col"><video src="${r.final}" controls playsinline poster="${r.final_thumb || ""}"></video>${coverBlock(r, (sc.title_my || "video").slice(0, 40))}</div>
     <div class="meta"><a href="${r.final}" download="${esc((sc.title_my || "video").slice(0, 40))}.mp4"><button class="ok">⬇️ ${L("Video Download", "Download video")}</button></a>
       <h3>${esc(sc.title_my || "")}</h3>
@@ -434,6 +438,7 @@ function bindRecap(s) {
     $("#reScript").onclick = () => go("rerun", { from: "script", options: { review_script: true } });
     $("#reRender").onclick = () => go("rerun", { from: "detect_text", options: recapOptions() });
     $("#toThumb").onclick = () => thumbFrom(id);
+    $$("[data-edit]").forEach((b) => b.onclick = () => window.openEditor && window.openEditor(b.dataset.edit));
   }
 }
 

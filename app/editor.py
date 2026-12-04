@@ -1,0 +1,203 @@
+"""Video editor: what can be edited, saving edits, and the AI editing assistant."""
+import json
+import re
+
+from . import prompts, settings
+from .providers import llm, tts
+
+STYLES = ["classic", "yellow", "box"]
+LOGO_POS = ["tl", "tr", "bl", "br"]
+
+
+def schema():
+    """key → (type, rule, description). Used to validate edits from the page and from the assistant."""
+    return {
+        "subtitles": ("bool", None, "show subtitles"),
+        "font_size": ("int", (36, 120), "subtitle size (default 62)"),
+        "sub_style": ("enum", STYLES, "classic = white with outline, yellow = yellow with outline, box = white on dark box"),
+        "sub_color": ("color", None, "subtitle text colour '#RRGGBB' ('' = style default)"),
+        "sub_animate": ("bool", None, "pop-in animation for subtitles"),
+        "sub_margin": ("margin", (60, 1500), "subtitle height from the bottom in px of a 1080x1920 frame, or 'auto'"),
+        "hook_title": ("bool", None, "big title at the top in the first seconds"),
+        "hook_color": ("color", None, "hook title colour '#RRGGBB'"),
+        "hook_seconds": ("float", (1, 10), "how long the hook title shows"),
+        "blur_text": ("bool", None, "blur the boxes over the original video's text"),
+        "voice": ("enum", [v["id"] for v in tts.VOICES], "narration voice id"),
+        "orig_volume": ("float", (0, 1), "original video sound volume (0 = mute)"),
+        "music": ("enum", [""] + settings.music_list(), "background music file ('' = none)"),
+        "music_volume": ("float", (0, 0.6), "background music volume"),
+        "duck": ("bool", None, "lower music/original sound while the narrator speaks"),
+        "logo": ("bool", None, "show channel logo"),
+        "logo_pos": ("enum", LOGO_POS, "logo corner: tl, tr, bl, br"),
+        "logo_width": ("int", (80, 520), "logo width px"),
+        "logo_opacity": ("float", (0.2, 1), "logo opacity"),
+        "trim_start": ("float", (0, 36000), "cut this many seconds from the start of the export"),
+        "trim_end": ("float", (0, 36000), "end the export at this second (0 = full length)"),
+    }
+
+
+def clean_value(key, value):
+    sch = schema().get(key)
+    if not sch:
+        raise ValueError(key)
+    kind, rule, _ = sch
+    if kind == "bool":
+        return bool(value) if not isinstance(value, str) else value.lower() in ("1", "true", "yes", "on")
+    if kind == "int":
+        return int(max(rule[0], min(rule[1], round(float(value)))))
+    if kind == "float":
+        return round(max(rule[0], min(rule[1], float(value))), 3)
+    if kind == "enum":
+        if value not in rule:
+            raise ValueError(f"{key}={value}")
+        return value
+    if kind == "color":
+        v = str(value or "").strip()
+        if v and not re.fullmatch(r"#?[0-9a-fA-F]{6}", v):
+            raise ValueError(f"{key}={value}")
+        return ("#" + v.lstrip("#").upper()) if v else ""
+    if kind == "margin":
+        if value in (None, "", "auto"):
+            return "auto"
+        return int(max(rule[0], min(rule[1], float(value))))
+    raise ValueError(key)
+
+
+def _num(v, lo=0.0, hi=36000.0):
+    return round(max(lo, min(hi, float(v))), 2)
+
+
+def clean_segments(segs):
+    out = []
+    for x in segs or []:
+        t = str(x.get("text", "")).strip()
+        if not t:
+            continue
+        a = _num(x.get("start", 0))
+        b = _num(x.get("end", a + 2))
+        out.append({"start": a, "end": max(a + 0.3, b), "text": t[:400]})
+    return sorted(out, key=lambda x: x["start"])
+
+
+def clean_regions(regs):
+    out = []
+    for g in regs or []:
+        try:
+            x, y = _num(g["x"], 0, 1), _num(g["y"], 0, 1)
+            w, h = _num(g["w"], 0.01, 1 - x if x < 0.99 else 0.01), _num(g["h"], 0.01, 1 - y if y < 0.99 else 0.01)
+            a = _num(g.get("start", 0)); b = _num(g.get("end", 36000))
+        except (KeyError, TypeError, ValueError):
+            continue
+        out.append({"x": x, "y": y, "w": w, "h": h, "start": a, "end": max(a + 0.1, b),
+                    "kind": str(g.get("kind", "manual"))[:20], "text": str(g.get("text", ""))[:80]})
+    return out
+
+
+def save(job, data):
+    """data: {segments?, regions?, options?, title?}. Marks the voice as outdated if spoken text/timing changed."""
+    def f(s):
+        r, o = s["result"], s["options"]
+        script = r.setdefault("script", {})
+        if "segments" in data:
+            new = clean_segments(data["segments"])
+            old = [(x["text"], round(x["start"], 2)) for x in script.get("segments", [])]
+            if [(x["text"], round(x["start"], 2)) for x in new] != old:
+                r["voice_dirty"] = True
+            script["segments"] = new
+        if "regions" in data:
+            r["regions"] = clean_regions(data["regions"])
+        if "title" in data:
+            script["title_my"] = str(data["title"] or "")[:200]
+        for k, v in (data.get("options") or {}).items():
+            try:
+                v = clean_value(k, v)
+            except (ValueError, TypeError):
+                continue
+            if k == "voice" and v != o.get("voice"):
+                r["voice_dirty"] = True
+            o[k] = v
+        if r.get("final"):
+            r["final_stale"] = True
+    job.mutate(f)
+    return job.load()
+
+
+def _state_text(state):
+    segs = [{"i": i, "start": round(x["start"], 2), "end": round(x["end"], 2), "text": x["text"]}
+            for i, x in enumerate(state.get("segments", []))]
+    regs = [{"i": i, **{k: round(g[k], 3) for k in ("x", "y", "w", "h", "start", "end") if k in g}}
+            for i, g in enumerate(state.get("regions", []))]
+    opts = {k: state.get("options", {}).get(k) for k in schema()}
+    return json.dumps({"duration": state.get("duration"), "title": state.get("title", ""), "settings": opts,
+                       "lines": segs, "blur_boxes": regs}, ensure_ascii=False)
+
+
+def _keys_text():
+    out = []
+    for k, (kind, rule, desc) in schema().items():
+        r = f" one of {rule}" if kind == "enum" else f" {rule[0]}–{rule[1]}" if isinstance(rule, tuple) else ""
+        out.append(f"- {k} ({kind}{r}): {desc}")
+    return "\n".join(out)
+
+
+def validate_ops(ops, n_lines, n_regions):
+    good = []
+    for op in ops or []:
+        if not isinstance(op, dict):
+            continue
+        t = op.get("op")
+        try:
+            if t == "set":
+                good.append({"op": "set", "key": op["key"], "value": clean_value(op["key"], op.get("value"))})
+            elif t == "text" and 0 <= int(op["i"]) < n_lines and str(op.get("text", "")).strip():
+                good.append({"op": "text", "i": int(op["i"]), "text": str(op["text"]).strip()[:400]})
+            elif t == "time" and 0 <= int(op["i"]) < n_lines:
+                a = _num(op["start"]); good.append({"op": "time", "i": int(op["i"]), "start": a, "end": max(a + 0.3, _num(op["end"]))})
+            elif t == "delete" and 0 <= int(op["i"]) < n_lines:
+                good.append({"op": "delete", "i": int(op["i"])})
+            elif t == "insert" and str(op.get("text", "")).strip():
+                a = _num(op.get("start", 0))
+                good.append({"op": "insert", "after": max(-1, min(n_lines - 1, int(op.get("after", -1)))),
+                             "start": a, "end": max(a + 0.3, _num(op.get("end", a + 2))), "text": str(op["text"]).strip()[:400]})
+            elif t == "title":
+                good.append({"op": "title", "text": str(op.get("text", ""))[:200]})
+            elif t == "blur_add":
+                g = clean_regions([op])
+                if g:
+                    good.append({"op": "blur_add", **{k: g[0][k] for k in ("x", "y", "w", "h", "start", "end")}})
+            elif t == "blur_set" and 0 <= int(op["i"]) < n_regions:
+                ch = {k: _num(op[k], 0, 1 if k in "xywh" else 36000) for k in ("x", "y", "w", "h", "start", "end") if k in op}
+                good.append({"op": "blur_set", "i": int(op["i"]), **ch})
+            elif t == "blur_delete" and 0 <= int(op["i"]) < n_regions:
+                good.append({"op": "blur_delete", "i": int(op["i"])})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return good
+
+
+def _mock_assist(message, state):
+    """Offline answer for tests: understands a few simple phrases."""
+    m = message.lower()
+    fs = int(state.get("options", {}).get("font_size") or 62)
+    ops = []
+    if any(w in m for w in ("big", "ကြီး")):
+        ops.append({"op": "set", "key": "font_size", "value": fs + 14})
+    if any(w in m for w in ("yellow", "ဝါ")):
+        ops.append({"op": "set", "key": "sub_style", "value": "yellow"})
+    if any(w in m for w in ("music", "သီချင်း")):
+        ops.append({"op": "set", "key": "music_volume", "value": 0.2})
+    if any(w in m for w in ("rewrite", "ပြန်ရေး")) and state.get("segments"):
+        ops.append({"op": "text", "i": 0, "text": state["segments"][0]["text"] + " 🔥"})
+    if any(w in m for w in ("logo",)):
+        ops.append({"op": "set", "key": "logo_pos", "value": "tl"})
+    reply = "ပြင်ပေးလိုက်ပြီ ✨" if ops else "ဘာကို ပြင်ချင်လဲ နည်းနည်း ထပ်ပြောပြပေးပါ"
+    return {"reply": reply, "ops": ops}
+
+
+def assist(message, state, history=None):
+    hist = "\n".join(f"{'User' if h.get('role') == 'user' else 'Assistant'}: {h.get('text', '')}" for h in (history or [])[-8:]) or "(none)"
+    prompt = prompts.EDIT_ASSIST.format(state=_state_text(state), keys=_keys_text(), history=hist,
+                                        message=message, style=prompts.BURMESE_STYLE)
+    res = llm.ask(prompt, mock=_mock_assist(message, state), temperature=0.4) or {}
+    ops = validate_ops(res.get("ops"), len(state.get("segments", [])), len(state.get("regions", [])))
+    return {"reply": str(res.get("reply") or "")[:600], "ops": ops}

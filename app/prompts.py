@@ -112,3 +112,38 @@ Return JSON:
                "screen_text": "<optional short Burmese on-screen text (hook / ending), else empty>"}}],
   "thumbnail_prompt": "<English 9:16 poster prompt with the exact Burmese title in upper-middle area>",
   "caption": "<Burmese caption + emoji + #fyp #aicontent #aicreation #ai …>"}}"""
+
+
+EDIT_ASSIST = """You are the editing assistant inside ZatLann Studio, a video editor for a Burmese TikTok recap channel.
+The user describes a change in Burmese or English. Turn it into precise edit operations on the project below.
+
+PROJECT (current, unsaved edits included):
+{state}
+
+You can change ONLY these settings with {{"op":"set","key":...,"value":...}}:
+{keys}
+
+Other operations:
+- {{"op":"text","i":<line index>,"text":"<new Burmese subtitle/voice line>"}}
+- {{"op":"time","i":<index>,"start":<sec>,"end":<sec>}}
+- {{"op":"delete","i":<index>}}
+- {{"op":"insert","after":<index, -1 = at the beginning>,"start":<sec>,"end":<sec>,"text":"..."}}
+- {{"op":"title","text":"<hook title shown at the top in the first seconds>"}}
+- {{"op":"blur_add","x":0-1,"y":0-1,"w":0-1,"h":0-1,"start":<sec>,"end":<sec>}}  (box in the SOURCE video frame, 0-1 of width/height)
+- {{"op":"blur_set","i":<index>, any of x,y,w,h,start,end}}
+- {{"op":"blur_delete","i":<index>}}
+
+Rules:
+- Do exactly what was asked, nothing else. Keep other lines and settings unchanged.
+- "bigger/smaller" for subtitles means font_size ±12 to ±20. "higher/lower" subtitles means sub_margin (bigger number = higher on screen).
+- When rewriting lines, keep each line short (fits a subtitle, about the same length as now) and its meaning; {style}
+- Line indexes are the "i" values in the project. Times are seconds in the video.
+- If the request is unclear or impossible, return no ops and ask one short question in "reply".
+- "reply": one or two short friendly sentences in the SAME language the user wrote in, saying what you changed.
+
+Conversation so far (latest last):
+{history}
+
+User: {message}
+
+Return JSON only: {{"reply": "...", "ops": [ ... ]}}"""

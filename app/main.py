@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
-from . import auth, config, jobs, settings, vids
+from . import auth, config, editor, jobs, settings, vids
 from .pipeline import recap, story, thumb
 from .providers import claude, gemini, tts
 
@@ -123,6 +123,14 @@ def files(jid: str, path: str):
     base = (config.JOBS_DIR / jid).resolve()
     p = (base / path).resolve()
     if base not in p.parents or not p.is_file():
+        raise HTTPException(404)
+    return FileResponse(p)
+
+
+@app.get("/assets/music/{name}")
+def music_file(name: str):
+    p = settings.music_path(name)
+    if not p:
         raise HTTPException(404)
     return FileResponse(p)
 
@@ -294,6 +302,61 @@ def job_retry(jid: str):
     else:
         raise HTTPException(400)
     return {"ok": True}
+
+
+# ---------------- Editor ----------------
+
+@app.get("/api/editor/meta")
+def editor_meta():
+    return {"voices": [{"id": v["id"], "name": v["name"], "name_en": v["name_en"]} for v in tts.VOICES],
+            "music": settings.music_list(), "styles": editor.STYLES, "logo_pos": editor.LOGO_POS,
+            "has_logo": bool(settings.logo_path()), "settings": settings.load()}
+
+
+def _recap_job(jid):
+    j = _job(jid)
+    if j.load().get("kind") != "recap":
+        raise HTTPException(400, "Recap video မဟုတ်ပါ")
+    return j
+
+
+@app.post("/api/recap/{jid}/edit")
+def recap_edit(jid: str, data: dict = Body(...)):
+    j = _recap_job(jid)
+    _busy(j)
+    return editor.save(j, data)
+
+
+@app.post("/api/recap/{jid}/revoice")
+def recap_revoice(jid: str, data: dict = Body(default={})):
+    j = _recap_job(jid)
+    _busy(j)
+    if data:
+        editor.save(j, data)
+    j.mutate(lambda s_: s_["result"].update(voice_dirty=True))
+    jobs.run(j, "voice", recap.run_edit, False)
+    return {"ok": True}
+
+
+@app.post("/api/recap/{jid}/export")
+def recap_export(jid: str, data: dict = Body(default={})):
+    j = _recap_job(jid)
+    _busy(j)
+    if data:
+        editor.save(j, data)
+    jobs.run(j, "render", recap.run_edit, True)
+    return {"ok": True}
+
+
+@app.post("/api/assist")
+def assist(data: dict = Body(...)):
+    msg = str(data.get("message") or "").strip()
+    if not msg:
+        raise HTTPException(400, "စာ ရေးပါ")
+    try:
+        return editor.assist(msg[:1500], data.get("state") or {}, data.get("history") or [])
+    except gemini.GeminiError as e:
+        raise HTTPException(503, str(e))
 
 
 # ---------------- Function 2: AI story ----------------

@@ -158,10 +158,21 @@ POP = r"{\fad(90,70)\fscx88\fscy88\t(0,140,\fscx104\fscy104)\t(140,220,\fscx100\
 POP_BIG = r"{\fad(120,120)\fscx70\fscy70\t(0,220,\fscx112\fscy112)\t(220,340,\fscx100\fscy100)}"
 
 
-def write_ass(lines, path: Path, font_size=62, margin_v=300, top_texts=None, style="classic", animate=True):
+def hex_to_ass(hx, alpha="00"):
+    """'#RRGGBB' → '&HAABBGGRR' (ASS colour)."""
+    hx = str(hx or "").lstrip("#")
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", hx):
+        return None
+    return f"&H{alpha}{hx[4:6]}{hx[2:4]}{hx[0:2]}".upper()
+
+
+def write_ass(lines, path: Path, font_size=62, margin_v=300, top_texts=None, style="classic", animate=True,
+              color=None, top_color=None):
     """lines: [{start, end, text, color?}] bottom subtitles. top_texts: [{start,end,text}] big screen text (hook).
     Margins keep text out of TikTok's buttons (right side) and caption area (bottom)."""
     fg, ol, back, border, outline, shadow = SUB_STYLES.get(style, SUB_STYLES["classic"])
+    fg = hex_to_ass(color) or fg
+    top_fg = hex_to_ass(top_color) or "&H0000E5FF"
     hdr = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {W}
@@ -172,7 +183,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Sub,{config.FONT_NAME},{font_size},{fg},&H000000FF,{ol},{back},1,0,0,0,100,100,0,0,{border},{outline},{shadow},2,80,150,{margin_v},1
-Style: Top,{config.FONT_NAME},{int(font_size * 1.15)},&H0000E5FF,&H000000FF,&H00101060,&H96000000,1,0,0,0,100,100,0,0,1,7,3,8,70,150,330,1
+Style: Top,{config.FONT_NAME},{int(font_size * 1.15)},{top_fg},&H000000FF,&H00101060,&H96000000,1,0,0,0,100,100,0,0,1,7,3,8,70,150,330,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -423,6 +434,15 @@ def image_to_clip(img, dur, out):
          f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
          f"zoompan=z='min(zoom+0.0008,1.12)':d={frames}:s=1080x1920:fps=30[v]",
          "-map", "[v]", "-map", "1:a", "-t", f"{dur:.2f}"] + ENC + [out])
+    return out
+
+
+def trim(src, out, start=0.0, end=None):
+    """Cut [start, end] out of a finished video (re-encode for exact cuts)."""
+    args = ["-ss", f"{max(0, start):.2f}", "-i", src]
+    if end:
+        args += ["-t", f"{max(0.5, end - start):.2f}"]
+    run(args + ENC + [out])
     return out
 
 
