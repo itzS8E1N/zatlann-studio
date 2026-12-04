@@ -147,3 +147,37 @@ Conversation so far (latest last):
 User: {message}
 
 Return JSON only: {{"reply": "...", "ops": [ ... ]}}"""
+
+
+TRANSCRIBE_RAW = """Transcribe every spoken line of this audio with accurate timestamps in seconds (0 = start of THIS audio clip,
+which is {dur:.0f}s long). Keep the original language. Merge very short lines; skip music-only parts.
+Return JSON: {{"language": "<language>", "segments": [{{"start": 0.0, "end": 2.4, "text": "<original words>"}}]}}"""
+
+MOVIE_PLAN = """You are the head writer of a hugely popular Myanmar movie-recap TikTok channel ("ရုပ်ရှင် အကျဉ်းချုပ်").
+Movie / video: "{title}" ({duration_min:.0f} minutes). {guess}
+Below: the dialogue transcript with timestamps (seconds), then frames from the movie in order, each labelled with its
+timestamp. Use both to understand the WHOLE plot: who the characters are, what they want, the twists, and the ending.
+
+TRANSCRIPT:
+{transcript}
+
+Write the recap as a TikTok SERIES of {parts} part(s). Each part is about {part_sec} seconds long when read aloud.
+Rules:
+- Narrate in natural, gripping spoken Burmese like the best Myanmar recap creators: "ဒီကားထဲမှာ...", call characters
+  by short names or roles (e.g. "ကောင်လေး", "ဗိုလ်ကြီး"), explain motives, build suspense. {style}
+- Tone: {tone}.
+- Cover the plot in order from beginning to end across the parts; spend time on the best scenes; the final part reveals the ending.
+- Each part starts with a 1-line hook (for part 2+ a quick "ပြီးခဲ့တဲ့ အပိုင်းမှာ..." reminder is fine) and ends on a
+  cliffhanger ("ဘာဆက်ဖြစ်မလဲ ဆိုတာ နောက်အပိုင်းမှာ...") except the final part, which ends with a short wrap-up + follow request.
+- Break each part into narration lines of 1–2 short sentences (about 25–70 Burmese characters, ~3–8 seconds each).
+  About 9 Burmese characters are spoken per second, so a {part_sec}s part has roughly {chars} characters in total.
+- For EVERY line choose the movie footage to show while it is read: "src": [start, end] in seconds of the ORIGINAL
+  movie (0–{duration:.0f}), a visually strong moment that matches the line. Footage should move forward through the
+  movie; the span must be at least as long as the line takes to read. Prefer action/emotion over static talking.
+- Never invent events that are not in the movie.
+
+Return JSON only:
+{{"title_my": "<catchy Burmese series title, <= 40 chars>", "source_guess": "<movie name if you recognize it, else empty>",
+  "caption": "<Burmese caption with 1 emoji + hashtags #movierecap #ရုပ်ရှင် #fyp ...>",
+  "parts": [{{"n": 1, "title_my": "<short Burmese title for this part>",
+             "lines": [{{"text": "<Burmese narration>", "src": [123.0, 130.5]}}]}}]}}"""

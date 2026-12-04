@@ -16,11 +16,12 @@ def _ydl_opts(extra=None):
     return o
 
 
-def download(url, out_dir: Path, name="source"):
+def download(url, out_dir: Path, name="source", max_height=1920):
     from yt_dlp import YoutubeDL
+    h = int(max_height)
     opts = _ydl_opts({
         "outtmpl": str(out_dir / f"{name}.%(ext)s"),
-        "format": "bv*[height<=1920][ext=mp4]+ba[ext=m4a]/bv*[height<=1920]+ba/b",
+        "format": f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b",
         "merge_output_format": "mp4",
     })
     with YoutubeDL(opts) as y:

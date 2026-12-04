@@ -30,7 +30,7 @@ def st_download(job):
     url = s["options"].get("url")
     if url:
         job.log("⬇️ video ဒေါင်းနေတယ်...")
-        path, info = fetch.download(url, job.dir)
+        path, info = fetch.download(url, job.dir, max_height=s["options"].get("max_height", 1920))
         if path.name != "source.mp4":
             path.replace(_src(job))
     else:
@@ -131,6 +131,10 @@ def st_script(job):
     return None
 
 
+def voice_key(text, voice, style=None):
+    return hashlib.sha1(json.dumps([text, voice, style], ensure_ascii=False).encode()).hexdigest()[:16]
+
+
 def st_voice(job):
     s = job.load()
     o, p = s["options"], s["result"]["probe"]
@@ -146,7 +150,7 @@ def st_voice(job):
     fell_back = False
     for i, seg in enumerate(segs):
         job.progress(i / max(1, len(segs)) * 100, f"{i + 1}/{len(segs)}")
-        key = hashlib.sha1(json.dumps([seg["text"], voice, o.get("voice_style")], ensure_ascii=False).encode()).hexdigest()[:16]
+        key = voice_key(seg["text"], voice, o.get("voice_style"))
         hits = [h for h in cache.glob(key + ".*") if h.stat().st_size > 200]
         tts.pop_fallbacks()
         raw = hits[0] if hits else Path(tts.speak(seg["text"], voice, cache / f"{key}.mp3", style=o.get("voice_style")))

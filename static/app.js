@@ -75,6 +75,16 @@ const MSG = [
   [/^ပုံ မရှိပါ — video ရွေးပါ သို့ ပုံ upload တင်ပါ$/, "No pictures — pick a video or upload images"],
   [/^ခေါင်းစဉ် ရေးပါ$/, "Write a title"],
   [/^Gemini server အလုပ်များနေတယ် \((\d+)\)$/, "Gemini server is busy ($1)"],
+  [/^📝 ဇာတ်ကား တစ်ကားလုံးကို နားထောင်နေတယ် \((\d+) ပိုင်း\)\.\.\.$/, "📝 Listening to the whole movie ($1 chunks)..."],
+  [/^🎬 ဇာတ်လမ်းကို နားလည်ပြီး Part (\d+) ပိုင်း ခွဲရေးနေတယ်\.\.\.$/, "🎬 Understanding the story and writing $1 parts..."],
+  [/^✅ Part (\d+) ပိုင်း ရေးပြီး — တစ်ပိုင်းချင်း ထုတ်တော့မယ်$/, "✅ $1 parts written — making them one by one"],
+  [/^🎬 Part (\d+)\/(\d+) ထုတ်နေတယ်\.\.\.$/, "🎬 Making part $1/$2..."],
+  [/^✅ Part (\d+) ပြီးပြီ$/, "✅ Part $1 ready"],
+  [/^⚠️ Part (\d+) မရပါ: /, "⚠️ Part $1 failed: "],
+  [/^🎉 Part အားလုံး ပြီးပါပြီ!$/, "🎉 All parts are ready!"],
+  [/^Part (.+) မထွက်ပါ — 'ပြန်စမ်း' နှိပ်ရင် အဲဒီ Part တွေကိုပဲ ပြန်လုပ်မယ်$/, "Part $1 failed — press Try again to redo only those parts"],
+  [/^AI က Part မခွဲပေးနိုင်ပါ — ပြန်စမ်းပါ$/, "The AI couldn't split the parts — try again"],
+  [/^🎞️ Part (\d+): ဇာတ်ကားထဲက အခန်း (\d+) ခန်း ဖြတ်ပြီး \((\d+) စက္ကန့်\)$/, "🎞️ Part $1: cut $2 scenes from the movie ($3 s)"],
   [/^⚠️ Gemini အသံ quota မရှိလို့ အခမဲ့ မြန်မာအသံ \(နီလာ\/သီဟ\) နဲ့ အစားထိုး သွင်းထားတယ်$/, "⚠️ No Gemini voice quota — used the free Burmese voice (Nilar/Thiha) instead"],
   [/^Gemini model တွေ အကုန် အလုပ်များနေတယ် — ခဏနေ 'ပြန်စမ်း' နှိပ်ပါ$/, "All Gemini models are busy — wait a bit, then press Try again"],
   [/^video ရွေးပါ သို့ ပုံ upload တင်ပါ$/, "Pick a video or upload pictures"],
@@ -99,7 +109,7 @@ $$("#langCtl button").forEach((b) => b.onclick = () => {
   LANG = b.dataset.lang; store.set("lang", LANG);
   $$("#langCtl button").forEach((x) => x.classList.toggle("on", x === b));
   moveInd($("#langCtl"), b, true);
-  applyLang(); fillConfig(); recapDirty = false; storyDirty = false; pollRecap(); pollStory(true);
+  applyLang(); setKind(KIND, false); fillConfig(); recapDirty = false; storyDirty = false; pollRecap(); pollStory(true);
   if ($("#tab-jobs").classList.contains("on")) loadJobs();
 });
 
@@ -245,7 +255,7 @@ $("#musicFile").onchange = async (e) => { const fd = new FormData(); fd.append("
 async function loadJobs() {
   const list = await api("/api/jobs").catch(() => []);
   $("#jobList").innerHTML = `<div class="joblist">` + (list.map((j) => `<div class="j" data-id="${esc(j.id)}" data-kind="${esc(j.kind)}">
-    <span>${{ recap: "🎬", story: "🍓", thumb: "🖼️" }[j.kind] || "•"}</span><span class="t">${esc(j.title)}</span><span class="pill ${j.status}">${statusText(j.status)}</span>
+    <span>${{ recap: "📱", movie: "🎬", story: "🍓", thumb: "🖼️" }[j.kind] || "•"}</span><span class="t">${esc(j.title)}</span><span class="pill ${j.status}">${statusText(j.status)}</span>
     <span class="small">${new Date(j.created * 1000).toLocaleString(LANG === "en" ? "en-GB" : "my-MM")}</span></div>`).join("") || `<p class='small'>${L("မရှိသေး", "Nothing yet")}</p>`) + `</div>`;
   $$("#jobList .j").forEach((d, i) => {
     d.style.setProperty("--i", Math.min(i, 8)); d.classList.add("enter");
@@ -255,6 +265,7 @@ async function loadJobs() {
 }
 function openJob(id, kind) {
   if (kind === "thumb") { state.thumbJob = id; showTab("thumb"); pollThumb(); store.set("thumb", id); return; }
+  if (kind === "movie") kind = "recap";
   if (kind === "recap") { state.recapJob = id; showTab("recap"); pollRecap(); }
   else { state.storyJob = id; showTab("story"); pollStory(true); }
   store.set(kind, id);
@@ -313,12 +324,26 @@ function recapOptions() {
     sub_style: $("#rSubStyle").value, sub_animate: $("#rSubAnim").checked, duck: $("#rDuck").checked,
   };
 }
+// movie recap (series) vs short video recap
+let KIND = store.get("kind") || "movie";
+function setKind(k, animate = true) {
+  KIND = k; store.set("kind", k); document.body.dataset.kind = k;
+  const btn = $(`#rKind button[data-k="${k}"]`);
+  $$("#rKind button").forEach((b) => b.classList.toggle("on", b === btn));
+  moveInd($("#rKind"), btn, animate);
+  $("#rUrl").placeholder = k === "movie" ? L("YouTube / Bilibili / Facebook ဇာတ်ကား link", "YouTube / Bilibili / Facebook movie link") : "TikTok / YouTube / Douyin / Facebook link";
+}
+$$("#rKind button").forEach((b) => b.onclick = () => setKind(b.dataset.k));
+setKind(KIND, false);
+window.addEventListener("load", () => setKind(KIND, false));
+function movieOptions() { return { ...recapOptions(), parts: +$("#mParts").value, part_sec: +$("#mSec").value, review_script: false }; }
 $("#rStart").onclick = () => busyBtn($("#rStart"), async () => {
   try {
     let r;
     const f = $("#rFile").files[0];
-    if (f) { const fd = new FormData(); fd.append("file", f); fd.append("options", JSON.stringify(recapOptions())); r = await api("/api/recap/upload", { method: "POST", body: fd }); }
-    else r = await api("/api/recap", { json: { url: $("#rUrl").value, options: recapOptions() } });
+    const base = KIND === "movie" ? "/api/movie" : "/api/recap", opts = KIND === "movie" ? movieOptions() : recapOptions();
+    if (f) { const fd = new FormData(); fd.append("file", f); fd.append("options", JSON.stringify(opts)); r = await api(base + "/upload", { method: "POST", body: fd }); }
+    else r = await api(base, { json: { url: $("#rUrl").value, options: opts } });
     state.recapJob = r.id; store.set("recap", r.id); $("#rFile").value = ""; $("#rFile").onchange({ target: $("#rFile") }); pollRecap();
     setTimeout(() => $("#recapView").scrollIntoView({ behavior: REDUCE.matches ? "auto" : "smooth", block: "start" }), 150);
   } catch (e) { toast(e.message, true); }
@@ -337,6 +362,7 @@ async function pollRecap(force) {
     view.dataset.job = s.id; view.dataset.sig = "";
   }
   $(".jt", view).textContent = s.title;
+  if (s.kind === "movie") return renderMovie(s, view);
   patchStatus($("#recapStatus"), s, RSTAGES, RNAMES);
   const sig = [s.status, LANG, r.final || "", r.cover || "", r.final_stale ? 1 : 0, r.check ? 1 : 0, r.script ? r.script.segments.length : 0].join("|");
   const editing = recapDirty && (s.status === "review_script" || s.status === "need_choice");
@@ -355,6 +381,56 @@ async function pollRecap(force) {
     if (h && !first && !sameStatus) setTimeout(() => body.firstElementChild && body.firstElementChild.scrollIntoView({ behavior: REDUCE.matches ? "auto" : "smooth", block: "start" }), 120);
   }
   if (["running", "queued"].includes(s.status)) poll("recap", pollRecap, 2000);
+}
+const MSTAGES = ["download", "transcribe", "check", "plan", "parts"];
+const MNAMES = () => ({ download: L("ဒေါင်း", "Download"), transcribe: L("နားထောင်", "Listen"), check: L("TikTok စစ်", "TikTok check"), plan: L("ဇာတ်ညွှန်း", "Write parts"), parts: L("Part တွေ ထုတ်", "Make parts") });
+async function renderMovie(s, view) {
+  patchStatus($("#recapStatus"), s, MSTAGES, MNAMES);
+  const r = s.result || {}, plan = r.plan;
+  const kids = await Promise.all((r.parts || []).map((p) => api("/api/jobs/" + p.id).catch(() => null)));
+  const busyKid = kids.some((k) => k && ["running", "queued"].includes(k.status));
+  const sig = [s.status, LANG, r.check ? 1 : 0, plan ? plan.parts.length : 0, ...kids.map((k) => k ? k.status + (k.result || {}).final + (k.result || {}).final_stale + k.stage : "x")].join("|");
+  if (view.dataset.sig !== sig) {
+    view.dataset.sig = sig;
+    let h = "";
+    if (s.status === "need_choice" && r.check) h += choiceView(r);
+    if (plan) h += movieView(s, plan, kids);
+    const body = $("#recapBody"); body.innerHTML = h;
+    bindRecap(s);
+    bindMovie(s);
+  }
+  if (["running", "queued"].includes(s.status) || busyKid) poll("recap", pollRecap, 2500);
+}
+function movieView(s, plan, kids) {
+  const r = s.result, parts = plan.parts;
+  const cards = parts.map((pt, i) => {
+    const meta = (r.parts || []).find((p) => p.n === pt.n), k = meta ? kids[(r.parts || []).indexOf(meta)] : null, kr = (k && k.result) || {};
+    const st = k ? k.status : "waiting";
+    const busy = k && ["running", "queued"].includes(st);
+    const name = `${(plan.title_my || s.title).slice(0, 36)} - Part ${pt.n}`;
+    const pv = kr.final ? `<video src="${kr.final}" poster="${kr.final_thumb || ""}" controls playsinline preload="none"></video>`
+      : kr.thumb ? `<img src="${kr.thumb}" alt="">` : "";
+    const stTxt = { waiting: L("စောင့်နေ", "Waiting"), running: L("ထုတ်နေ...", "Making..."), queued: L("စောင့်နေ", "Waiting"), done: L("ပြီးပြီ", "Ready"), error: L("အမှား", "Error") }[st] || st;
+    return `<div class="part glass" style="--i:${i}"><div class="pv${busy || st === "waiting" ? " ph loading" : ""}">${pv}<span class="badge">Part ${pt.n}</span></div>
+      <h4>${esc(pt.title_my || "")}</h4>
+      <p class="ps"><span class="pill ${st}">${stTxt}</span> ${pt.lines.length} ${L("ကြောင်း", "lines")}${kr.final_stale ? " · ⚠️ " + L("Export မလုပ်ရသေး", "not exported") : ""}</p>
+      ${k && k.status === "error" ? `<p class="small" style="color:var(--bad)">${esc(tr(k.error || ""))}</p>` : ""}
+      <div class="row2">${kr.final ? `<a href="${kr.final}" download="${esc(name)}.mp4"><button class="mini ok">⬇️ ${L("Download", "Download")}</button></a>` : ""}
+        ${k && kr.source_video && !busy ? `<button class="mini" data-edit="${esc(k.id)}">✏️ Editor</button>` : ""}
+        ${k && !busy && s.status !== "running" ? `<button class="mini" data-redo="${pt.n}">🔄 ${L("ပြန်ထုတ်", "Remake")}</button>` : ""}</div>
+      <details><summary>${L("ဇာတ်ညွှန်း", "Script")}</summary><div class="plan-lines">${pt.lines.map((l) => `<p>${esc(l.text)}</p>`).join("")}</div></details></div>`;
+  }).join("");
+  return `<div class="card glass"><h2>🎬 ${esc(plan.title_my || s.title)}</h2>
+    ${plan.source_guess ? `<p class="small">🎞️ ${esc(plan.source_guess)}</p>` : ""}
+    <div class="parts">${cards}</div>
+    <label style="margin-top:14px">Caption<textarea rows="2" id="mCap">${esc(plan.caption || "")}</textarea></label><button class="mini" id="mCopy">📋 Copy</button></div>`;
+}
+function bindMovie(s) {
+  $$("#recapBody [data-edit]").forEach((b) => b.onclick = () => window.openEditor && window.openEditor(b.dataset.edit));
+  $$("#recapBody [data-redo]").forEach((b) => b.onclick = () => busyBtn(b, async () => {
+    try { await api(`/api/movie/${s.id}/redo`, { json: { parts: [+b.dataset.redo] } }); toast(L("ပြန်ထုတ်နေပြီ", "Remaking")); pollRecap(true); } catch (e) { toast(e.message, true); }
+  }));
+  if ($("#mCopy")) $("#mCopy").onclick = () => navigator.clipboard.writeText($("#mCap").value).then(() => toast(L("Copy ပြီး ✅", "Copied ✅")), () => {});
 }
 function choiceView(r) {
   const c = r.check, kw = c.keywords || {};
@@ -825,7 +901,16 @@ $("#logoutBtn").onclick = async () => { await fetch("/api/logout", { method: "PO
 // ================= boot =================
 (async () => {
   applyLang();
-  const t = store.get("tab") || "recap";
+  const storyOn = store.get("showStory") === "1";
+  document.body.classList.toggle("no-story", !storyOn);
+  $("#showStory").checked = storyOn;
+  $("#showStory").onchange = () => {
+    store.set("showStory", $("#showStory").checked ? "1" : "0");
+    document.body.classList.toggle("no-story", !$("#showStory").checked);
+    moveInd($("#tabbar"), $("#tabbar button.on"), false);
+  };
+  let t = store.get("tab") || "recap";
+  if (t === "story" && !storyOn) t = "recap";
   showTab(TABS.includes(t) ? t : "recap", false);
   await loadConfig().catch((e) => toast(e.message, true));
   state.recapJob = store.get("recap"); state.storyJob = store.get("story"); state.thumbJob = store.get("thumb");
@@ -833,5 +918,5 @@ $("#logoutBtn").onclick = async () => { await fetch("/api/logout", { method: "PO
   if (curTab === "thumb") loadThumbSources();
   pollRecap(); pollStory(true);
   // fonts can shift button widths — re-measure the indicators once they load
-  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { moveInd($("#tabbar"), $("#tabbar button.on"), false); moveInd($("#langCtl"), $("#langCtl button.on"), false); });
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { moveInd($("#tabbar"), $("#tabbar button.on"), false); moveInd($("#langCtl"), $("#langCtl button.on"), false); moveInd($("#rKind"), $("#rKind button.on"), false); });
 })();

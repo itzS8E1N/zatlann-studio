@@ -8,7 +8,7 @@ from fastapi import Body, FastAPI, File, Form, HTTPException, Request, UploadFil
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 
 from . import auth, config, editor, jobs, settings, vids
-from .pipeline import recap, story, thumb
+from .pipeline import movie, recap, story, thumb
 from .providers import claude, gemini, tts
 
 app = FastAPI(title="ZatLann Studio")
@@ -241,11 +241,60 @@ async def recap_upload(file: UploadFile = File(...), options: str = Form("{}")):
     return {"id": job.id}
 
 
+def _movie_opts(raw):
+    o = _recap_opts(raw)
+    o.setdefault("max_height", 720)      # movies: 720p is plenty for TikTok and much faster to process
+    o.setdefault("orig_volume", 0.15)
+    o.setdefault("part_sec", 90)
+    o["mode"] = "movie"
+    return o
+
+
+@app.post("/api/movie")
+def movie_start(data: dict = Body(...)):
+    url = (data.get("url") or "").strip()
+    if not url.startswith("http"):
+        raise HTTPException(400, "video link ထည့်ပါ")
+    o = _movie_opts(data.get("options"))
+    o["url"] = url
+    job = jobs.create("movie", url, o)
+    jobs.run(job, "download", movie.run_from, "download")
+    return {"id": job.id}
+
+
+@app.post("/api/movie/upload")
+async def movie_upload(file: UploadFile = File(...), options: str = Form("{}")):
+    import json
+    o = _movie_opts(json.loads(options))
+    o["filename"] = file.filename
+    job = jobs.create("movie", file.filename or "movie", o)
+    with open(job.dir / "source.mp4", "wb") as f:
+        shutil.copyfileobj(file.file, f, 4 << 20)
+    jobs.run(job, "download", movie.run_from, "download")
+    return {"id": job.id}
+
+
+@app.post("/api/movie/{jid}/redo")
+def movie_redo(jid: str, data: dict = Body(default={})):
+    """Make some parts again (e.g. after editing the plan) — data: {parts: [n, ...]} (empty = all)."""
+    j = _job(jid)
+    _busy(j)
+    if j.load().get("kind") != "movie":
+        raise HTTPException(400)
+    nums = [int(n) for n in data.get("parts") or []]
+    if "plan" in data:
+        j.mutate(lambda s_: s_["result"].update(plan=data["plan"]))
+    j.mutate(lambda s_: s_["options"].update(only_parts=nums or [p["n"] for p in s_["result"]["plan"]["parts"]]))
+    jobs.run(j, "parts", movie.run_from, "parts")
+    return {"ok": True}
+
+
 @app.post("/api/recap/{jid}/choice")
 def recap_choice(jid: str, data: dict = Body(...)):
     j = _job(jid)
     _busy(j)
-    fn = recap.apply_choice(j, data.get("action", "continue"), data.get("source_url"))
+    mod = movie if j.load().get("kind") == "movie" else recap
+    fn = mod.apply_choice(j, data.get("action", "continue"), data.get("source_url"))
     if fn:
         jobs.run(j, "script", fn)
     return {"ok": True}
@@ -297,6 +346,9 @@ def job_retry(jid: str):
     elif kind == "story":
         start = stage if stage in story.STAGES else "write"
         jobs.run(j, start, story.run_stages, [start], done_status="ready")
+    elif kind == "movie":
+        start = stage if stage in movie.STAGES else "download"
+        jobs.run(j, start, movie.run_from, start)
     elif kind == "thumb":
         jobs.run(j, "thumb", thumb.run)
     else:

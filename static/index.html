@@ -44,15 +44,31 @@ try {
 <!-- ================= Function 1 ================= -->
 <section id="tab-recap" class="tab on">
   <div class="card glass hero">
-    <h2 data-en="Send a video link">Video link ပို့လိုက်ပါ</h2>
-    <p class="sub" data-en="Download → check TikTok → Burmese recap → voice + subtitles + logo">ဒေါင်း → TikTok မှာ စစ် → မြန်မာလို recap → အသံ + စာတန်း + logo နဲ့ ထုတ်ပေးမယ်</p>
+    <div class="seg-ctl kind-ctl" id="rKind"><span class="seg-ind"></span>
+      <button data-k="movie" class="on">🎬 <span data-en="Movie recap">ဇာတ်ကား Recap</span></button>
+      <button data-k="short">📱 <span data-en="Short video">Video တို</span></button></div>
+    <h2 class="k-movie" data-en="Send a movie link">ဇာတ်ကား link ပို့လိုက်ပါ</h2>
+    <p class="sub k-movie" data-en="Whole movie → Burmese recap series (Part 1, 2, 3 …) with voice, subtitles and logo — automatically">ဇာတ်ကား တစ်ကားလုံး → မြန်မာ Recap series (Part 1, 2, 3 …) — အသံ၊ စာတန်း၊ logo နဲ့ အလိုအလျောက်</p>
+    <h2 class="k-short" data-en="Send a video link">Video link ပို့လိုက်ပါ</h2>
+    <p class="sub k-short" data-en="Download → check TikTok → Burmese recap → voice + subtitles + logo">ဒေါင်း → TikTok မှာ စစ် → မြန်မာလို recap → အသံ + စာတန်း + logo နဲ့ ထုတ်ပေးမယ်</p>
     <div class="linkbox">
       <input id="rUrl" placeholder="TikTok / YouTube / Douyin / Facebook link" autocomplete="off">
       <button class="go" id="rStart" data-en="Start">စလုပ်မယ်</button>
     </div>
     <label class="filepick"><input type="file" id="rFile" accept="video/*"><span id="rFileName"></span></label>
-    <div class="grid" style="margin-top:18px">
-      <label><span data-en="Style">ပုံစံ</span>
+    <div class="grid k-movie" style="margin-top:18px">
+      <label><span data-en="How many parts">Part ဘယ်နှပိုင်း</span>
+        <select id="mParts">
+          <option value="0" data-en="Auto (about 1 per 20 min of movie)">အလိုအလျောက် (ဇာတ်ကား ၂၀ မိနစ် = ၁ ပိုင်း)</option>
+          <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>8</option><option>10</option>
+        </select></label>
+      <label><span data-en="Length of each part">တစ်ပိုင်း ကြာချိန်</span>
+        <select id="mSec">
+          <option value="60" data-en="1 minute">၁ မိနစ်</option><option value="90" selected data-en="1.5 minutes">၁ မိနစ်ခွဲ</option>
+          <option value="120" data-en="2 minutes">၂ မိနစ်</option><option value="180" data-en="3 minutes">၃ မိနစ်</option></select></label>
+    </div>
+    <div class="grid" style="margin-top:10px">
+      <label class="k-short"><span data-en="Style">ပုံစံ</span>
         <select id="rMode">
           <option value="recap" data-en="Recap — retell in my own words">Recap — ကိုယ်ပိုင်စကားနဲ့ ပြန်ပြော</option>
           <option value="translate" data-en="Dub — translated voice">Dub — ဘာသာပြန် အသံ</option>
@@ -80,7 +96,7 @@ try {
         </div>
         <div class="checks">
           <label><span data-en="Check if already posted in Burmese on TikTok">TikTok မှာ မြန်မာလို တင်ပြီးသားလား စစ်</span><input type="checkbox" id="rCheck" checked></label>
-          <label><span data-en="Show the script first (editable)">Script ကို အရင်ပြ (ပြင်လို့ရ)</span><input type="checkbox" id="rReview" checked></label>
+          <label class="k-short"><span data-en="Show the script first (editable)">Script ကို အရင်ပြ (ပြင်လို့ရ)</span><input type="checkbox" id="rReview" checked></label>
           <label><span data-en="Auto-blur text in the video">Video ထဲက စာတွေ auto blur</span><input type="checkbox" id="rBlur" checked></label>
           <label><span data-en="Blur the bottom caption area">အောက်ခြေ စာတန်းနေရာ blur</span><input type="checkbox" id="rBlurBottom"></label>
           <label><span data-en="Burmese subtitles">မြန်မာစာတန်းထိုး</span><input type="checkbox" id="rSubs" checked></label>
@@ -184,6 +200,7 @@ try {
       <label><span data-en="Opacity">မှိန်/လင်း</span> <b class="rv"></b><input type="range" id="logoOpacity" min="0.3" max="1" step="0.05" value="0.92"></label>
       <label><span data-en="Default voice">Default အသံ</span> <select id="defVoice" class="voiceSel"></select></label>
     </div>
+    <div class="checks" style="margin-top:12px"><label><span data-en="Show the AI Story tab">AI Story (အသီးဇာတ်လမ်း) tab ပြမယ်</span><input type="checkbox" id="showStory"></label></div>
     <button class="big" id="saveSettings" data-en="Save">သိမ်းမယ်</button>
   </div>
   <div class="card glass">
