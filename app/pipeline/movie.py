@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 
 from .. import config, jobs, prompts
-from ..providers import llm, tts
+from ..providers import llm, tts, whisper
 from . import media, recap
 
 STAGES = ["download", "transcribe", "check", "plan", "parts"]
@@ -32,6 +32,17 @@ def st_transcribe(job):
         job.mutate(lambda st: st["result"].update(transcript={"has_speech": False, "segments": []}))
         return
     dur = p["duration"]
+    if not config.MOCK_MODE and whisper.wanted():
+        job.log("📝 Whisper နဲ့ ဇာတ်ကား တစ်ကားလုံး နားထောင်နေတယ် (အခမဲ့ — ကြာနိုင်တယ်)...")
+        try:
+            wav = job.dir / "audio16k.mp3"
+            media.run(["-i", _src(job), "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", wav])
+            tr = whisper.transcribe(wav, dur, lambda pct: job.progress(pct, f"{int(pct)}%"))
+            job.mutate(lambda st: st["result"].update(transcript=tr))
+            job.log(f"✅ စကားပြော {len(tr['segments'])} ကြောင်း ရပြီ ({tr.get('language', '')})")
+            return
+        except Exception as e:
+            job.log(f"⚠️ Whisper မရပါ ({str(e)[:120]}) — Gemini နဲ့ နားထောင်မယ်")
     n = max(1, int((dur + CHUNK - 1) // CHUNK))
     job.log(f"📝 ဇာတ်ကား တစ်ကားလုံးကို နားထောင်နေတယ် ({n} ပိုင်း)...")
     cdir = job.dir / "audio_chunks"

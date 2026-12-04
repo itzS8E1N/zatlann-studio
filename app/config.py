@@ -50,6 +50,9 @@ GEMINI_VIDEO_MODEL = env("GEMINI_VIDEO_MODEL", "gemini-omni-1.1-flash")
 CLAUDE_MODEL = env("CLAUDE_MODEL", "claude-sonnet-5-5")
 # which brain writes scripts/translations: "gemini" or "claude"
 TEXT_PROVIDER = env("TEXT_PROVIDER", "gemini")
+WHISPER_MODEL = env("WHISPER_MODEL", "small")
+WHISPER_THREADS = int(env("WHISPER_THREADS", "2"))
+WHISPER_DIR = Path(env("WHISPER_DIR", str(DATA_DIR / "whisper")))
 
 # Optional cookies file (Netscape format) for yt-dlp / TikTok search
 COOKIES_FILE = env("COOKIES_FILE", "")

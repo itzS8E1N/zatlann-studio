@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 
 from . import auth, config, editor, jobs, settings, vids
 from .pipeline import media, movie, recap, story, thumb
-from .providers import claude, gemini, tts
+from .providers import claude, gemini, tts, whisper
 
 app = FastAPI(title="ZatLann Studio")
 
@@ -154,12 +154,38 @@ def get_config():
                        "tts": config.GEMINI_TTS_MODEL, "video": config.GEMINI_VIDEO_MODEL},
             "settings": settings.load(), "has_logo": settings.logo_path() is not None,
             "vids_ext": config.VIDS_EXTENSION_ID,
-            "music": settings.music_list()}
+            "music": settings.music_list(),
+            "whisper": whisper.available(),
+            "claude_key": (lambda k: ("…" + k[-4:]) if k else "")(claude.key())}
 
 
 @app.post("/api/settings")
 def save_settings(data: dict = Body(...)):
+    if "claude_key" in data:   # write-only; never sent back
+        k = str(data.pop("claude_key") or "").strip()
+        if k == "-":
+            settings.set_secret("anthropic_key", "")
+        elif k:
+            if not k.startswith("sk-ant-"):
+                raise HTTPException(400, "Claude API key က sk-ant- နဲ့ စရမယ်")
+            settings.set_secret("anthropic_key", k)
     return settings.save(data)
+
+
+@app.post("/api/ai/test")
+def ai_test(data: dict = Body(default={})):
+    """Say hello through one provider so the user knows the key works."""
+    who = data.get("provider", "claude")
+    try:
+        if who == "claude":
+            if not claude.available():
+                raise HTTPException(400, "Claude API key မထည့်ရသေးပါ")
+            r = claude.generate_text('Reply with JSON {"ok": true, "my": "<one short friendly Burmese greeting>"}', as_json=True, temperature=0.5)
+        else:
+            r = gemini.generate_text('Reply with JSON {"ok": true, "my": "<one short friendly Burmese greeting>"}', as_json=True, temperature=0.5)
+    except (gemini.GeminiError, claude.ClaudeError) as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "reply": (r or {}).get("my", "")}
 
 
 @app.post("/api/settings/logo")
@@ -451,7 +477,7 @@ def assist(data: dict = Body(...)):
         raise HTTPException(400, "စာ ရေးပါ")
     try:
         return editor.assist(msg[:1500], data.get("state") or {}, data.get("history") or [])
-    except gemini.GeminiError as e:
+    except (gemini.GeminiError, claude.ClaudeError) as e:
         raise HTTPException(503, str(e))
 
 

@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 
 from .. import config, prompts, settings
-from ..providers import llm, tts
+from ..providers import llm, tts, whisper
 from . import fetch, media
 
 STAGES = ["download", "transcribe", "check", "script", "voice", "detect_text", "render"]
@@ -49,8 +49,17 @@ def st_transcribe(job):
     if not p["has_audio"]:
         job.mutate(lambda st: st["result"].update(transcript={"has_speech": False, "segments": []}))
         return
-    job.log("📝 Transcript လုပ်ပြီး မြန်မာလို ပြန်နေတယ်...")
     audio = media.extract_audio(_src(job), job.dir / "audio.mp3")
+    if not config.MOCK_MODE and whisper.wanted():
+        job.log("📝 Whisper နဲ့ နားထောင်နေတယ် (အခမဲ့)...")
+        try:
+            tr = whisper.transcribe(audio, p["duration"], lambda pct: job.progress(pct, ""))
+            job.mutate(lambda st: st["result"].update(transcript=tr))
+            job.log(f"✅ စကားပြော {len(tr['segments'])} ကြောင်း ရပြီ ({tr.get('language', '')})")
+            return
+        except Exception as e:  # model missing / out of memory → let Gemini listen instead
+            job.log(f"⚠️ Whisper မရပါ ({str(e)[:120]}) — Gemini နဲ့ နားထောင်မယ်")
+    job.log("📝 Transcript လုပ်ပြီး မြန်မာလို ပြန်နေတယ်...")
     mock = {"language": "en", "has_speech": True, "segments": [
         {"start": 0.2, "end": min(3.0, p["duration"]), "text": "Look at this!", "my": "ဒါကို ကြည့်လိုက်ဦး!"},
         {"start": min(3.2, p["duration"]), "end": min(6.0, p["duration"]), "text": "It's amazing.", "my": "တကယ် အံ့သြစရာပဲ။"}]}
@@ -110,6 +119,13 @@ def st_script(job):
             "title_my": "အံ့သြစရာ", "caption": "အံ့သြစရာ 😮 #fyp #recap #myanmar #viral #foryou",
             "thumbnail_prompt": "test"}
     if mode == "translate" and segs and not o.get("rewrite_translation"):
+        if any(not x.get("my") for x in segs):   # Whisper gives the original words only → translate them
+            res = llm.ask(prompts.TRANSLATE_LINES.format(style=prompts.BURMESE_STYLE, n=len(segs),
+                                                         lines=json.dumps([x["text"] for x in segs], ensure_ascii=False)),
+                          mock={"my": [x["text"] for x in segs]}, temperature=0.3)
+            mys = list(res.get("my") or [])
+            for i, x in enumerate(segs):
+                x["my"] = x.get("my") or (str(mys[i]) if i < len(mys) else x["text"])
         out = {"segments": [{"start": x["start"], "end": x["end"], "text": x.get("my", "")} for x in segs]}
         meta = llm.ask(prompts.RECAP.format(duration=p["duration"], title=s["result"]["source"].get("title", ""),
                                             transcript=ttxt, mode_text=prompts.MODE_TEXT["translate"],

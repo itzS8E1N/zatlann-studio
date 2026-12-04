@@ -203,6 +203,27 @@ try {
     <div class="checks" style="margin-top:12px"><label><span data-en="Show the AI Story tab">AI Story (အသီးဇာတ်လမ်း) tab ပြမယ်</span><input type="checkbox" id="showStory"></label></div>
     <button class="big" id="saveSettings" data-en="Save">သိမ်းမယ်</button>
   </div>
+  <div class="card glass" id="aiCard">
+    <h2 data-en="🧠 AI brain">🧠 AI ဦးနှောက်</h2>
+    <p class="sub" data-en="Who listens to videos and who writes the scripts. Voices never use these keys.">Video ကို ဘယ်သူ နားထောင်မလဲ၊ script ကို ဘယ်သူ ရေးမလဲ ရွေးပါ။ အသံတွေကတော့ ဒီ key တွေ မသုံးပါ။</p>
+    <div class="grid">
+      <label><span data-en="Listening (speech → text)">နားထောင်တာ (စကား → စာ)</span>
+        <select id="aiTrans"><option value="whisper" data-en="Whisper — free, on your server">Whisper — အခမဲ့ (ကိုယ့် server ပေါ်မှာ)</option><option value="gemini">Gemini</option></select></label>
+      <label><span data-en="Whisper accuracy">Whisper တိကျမှု</span>
+        <select id="aiWModel"><option value="small" data-en="Small — faster">Small — မြန်</option><option value="medium" data-en="Medium — more accurate, slower">Medium — ပိုတိ၊ နှေး</option></select></label>
+      <label><span data-en="Writing (scripts, parts, assistant)">စာရေးတာ (Script၊ Part ခွဲ၊ Assistant)</span>
+        <select id="aiProv">
+          <option value="auto" data-en="Gemini first → Claude when Gemini is busy">Gemini အရင် → Gemini error ဆို Claude</option>
+          <option value="claude" data-en="Claude first → Gemini as backup">Claude အရင် → Gemini အရန်</option>
+          <option value="gemini" data-en="Gemini only">Gemini ပဲ</option></select></label>
+      <label><span data-en="Claude model">Claude model</span>
+        <select id="aiCModel"><option value="claude-haiku-5-5" data-en="Haiku 5.5 — cheapest">Haiku 5.5 — အသက်သာဆုံး</option><option value="claude-sonnet-5-5" data-en="Sonnet 5.5 — best Burmese, costs more">Sonnet 5.5 — မြန်မာစာ ပိုကောင်း၊ ပိုကုန်</option></select></label>
+    </div>
+    <label><span data-en="Claude API key (from platform.claude.com)">Claude API key (platform.claude.com က)</span>
+      <span class="keybox"><input type="password" id="aiKey" autocomplete="off" placeholder="sk-ant-..."><button class="mini" id="aiTest" data-en="Test">စမ်းကြည့်</button></span></label>
+    <p class="small" id="aiKeyNow"></p>
+    <button class="big" id="aiSave" data-en="Save">သိမ်းမယ်</button>
+  </div>
   <div class="card glass">
     <h2>Google Vids</h2>
     <div id="vidsCard" class="vids-card"></div>

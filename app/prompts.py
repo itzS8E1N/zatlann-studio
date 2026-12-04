@@ -181,3 +181,9 @@ Return JSON only:
   "caption": "<Burmese caption with 1 emoji + hashtags #movierecap #ရုပ်ရှင် #fyp ...>",
   "parts": [{{"n": 1, "title_my": "<short Burmese title for this part>",
              "lines": [{{"text": "<Burmese narration>", "src": [123.0, 130.5]}}]}}]}}"""
+
+
+TRANSLATE_LINES = """Translate each subtitle line of this video into natural spoken Burmese. Keep the meaning and keep each line
+about as short as the original. {style}
+Lines (JSON): {lines}
+Return JSON: {{"my": ["<Burmese for line 0>", "<Burmese for line 1>", ...]}} — exactly {n} items, same order."""

@@ -4,6 +4,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fontconf
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt && python -m playwright install --with-deps chromium
+# free speech-to-text: download the Whisper "small" model into the image once (≈ 480 MB)
+ENV WHISPER_DIR=/opt/whisper
+RUN python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8', download_root='/opt/whisper')" \
+    || echo "Whisper model will download on first use"
 COPY . .
 RUN mkdir -p /usr/share/fonts/truetype/myanmar && cp fonts/*.ttf /usr/share/fonts/truetype/myanmar/ && fc-cache -f
 # keep yt-dlp fresh (TikTok changes often)
