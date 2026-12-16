@@ -43,6 +43,11 @@ Google Vids မှာ API မရှိလို့ **ZatLann Vids** Chrome exten
 
 **GitHub ကနေ (command တစ်ကြောင်း):** Hetzner Console (သို့ SSH) မှာ:
 ```bash
+curl -fsSL https://raw.githubusercontent.com/itzS8E1N/zatlann-studio/main/secure-setup.sh | sudo bash
+```
+
+> **Server အသစ်ဆို ဒါကိုသုံးပါ။** `secure-setup.sh` က SSH ကို key နဲ့ပဲ ဝင်လို့ရအောင် (password ပိတ်)၊ firewall၊ fail2ban၊ auto security update တွေ လုပ်ပြီးမှ app ကို install လုပ်ပါတယ်။ Hetzner မှာ server ဆောက်တုန်းက SSH key ရွေးထားမှ run ပါမယ် (မဟုတ်ရင် ဘာမှမပြင်ဘဲ ရပ်ပါမယ်)။ App ကိုပဲ ထပ်တင်ချင်ရင်:
+```
 curl -fsSL https://raw.githubusercontent.com/itzS8E1N/zatlann-studio/main/install.sh | sudo bash
 ```
 **Zip ကနေ:** zip ကို server ပေါ်တင် → `unzip zatlann-studio.zip && cd zatlann-studio && sudo bash install.sh`
