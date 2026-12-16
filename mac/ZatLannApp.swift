@@ -39,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                           backing: .buffered, defer: false)
         window.title = "ZatLann Studio"
         window.minSize = NSSize(width: 420, height: 640)
-        window.backgroundColor = NSColor(red: 0.055, green: 0.059, blue: 0.071, alpha: 1)
+        window.backgroundColor = NSColor(red: 0.047, green: 0.043, blue: 0.039, alpha: 1)
         window.contentView = web
         window.center()
         window.setFrameAutosaveName("ZatLannMain")
@@ -156,12 +156,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func showLoading() {
         let html = """
         <!doctype html><meta charset="utf-8"><style>
-        html,body{margin:0;height:100%;background:#0E0F12;color:#EEF0F4;font:15px -apple-system,system-ui,sans-serif}
+        html,body{margin:0;height:100%;background:#0C0B0A;color:#F3EEE7;font:15px -apple-system,system-ui,sans-serif}
         body{display:grid;place-items:center}
         .box{display:flex;flex-direction:column;align-items:center;gap:18px}
-        .mark{width:84px;height:84px;border-radius:24px;background:#FF8A33;display:grid;place-items:center;
-          box-shadow:0 18px 40px -16px rgba(255,138,51,.7)}
-        .mark i{width:0;height:0;border-left:26px solid #fff;border-top:16px solid transparent;border-bottom:16px solid transparent;margin-left:6px}
+        .mark{width:84px;height:84px;border-radius:24px;background:#FFD43B;display:grid;place-items:center;
+          box-shadow:0 18px 40px -16px rgba(255,200,40,.55)}
+        .mark i{width:0;height:0;border-left:26px solid #17130A;border-top:16px solid transparent;border-bottom:16px solid transparent;margin-left:6px}
         h1{margin:0;font-size:20px;font-weight:600;background:linear-gradient(100deg,#8A909B 30%,#fff 50%,#8A909B 70%);
           background-size:250% 100%;-webkit-background-clip:text;color:transparent;animation:sweep 2.2s ease-in-out infinite}
         @keyframes sweep{from{background-position:100% 0}to{background-position:-50% 0}}

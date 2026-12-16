@@ -55,9 +55,19 @@ function closeEditor(fromPop) {
 window.addEventListener("popstate", () => { if (E.open) closeEditor(true); });
 
 // ---------------------------------------------------------------- layout
+const SVG = {
+  steps: '<svg viewBox="0 0 24 24"><path d="M5 6.5h1.5M5 12h1.5M5 17.5h1.5M10 6.5h9M10 12h9M10 17.5h6"/></svg>',
+  text: '<svg viewBox="0 0 24 24"><path d="M5 5.5h14v10H11l-4 3.5v-3.5H5z"/><path d="M8.5 9.5h7M8.5 12.5h4"/></svg>',
+  style: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7 15h10M9 12h6"/></svg>',
+  blur: '<svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="1.2"/><circle cx="12" cy="9" r="1.2"/><circle cx="16" cy="9" r="1.2"/><circle cx="8" cy="13" r="1.2"/><circle cx="12" cy="13" r="1.2"/><circle cx="16" cy="13" r="1.2"/><rect x="3.5" y="5" width="17" height="12" rx="2.5"/></svg>',
+  audio: '<svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4.5v15M16 8v8M20 10.5v3"/></svg>',
+  logo: '<svg viewBox="0 0 24 24"><path d="M4 12.5V5.5A1.5 1.5 0 0 1 5.5 4h7l7.5 7.5-8.5 8.5z"/><circle cx="8.5" cy="8.5" r="1.4"/></svg>',
+  trim: '<svg viewBox="0 0 24 24"><circle cx="6.5" cy="7" r="2.5"/><circle cx="6.5" cy="17" r="2.5"/><path d="M8.6 8.4L20 16M8.6 15.6L20 8"/></svg>',
+  spark: '<svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1-5.1-1.9 5.1-1.9z"/><path d="M18.5 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg>',
+};
 const TABS = () => [
-  ["steps", "🧩", L("အဆင့်", "Steps")], ["text", "💬", L("စာသား", "Text")], ["style", "🅰️", L("စာတန်း", "Captions")], ["blur", "🌫️", "Blur"],
-  ["audio", "🎵", L("အသံ", "Audio")], ["logo", "🏷️", "Logo"], ["trim", "✂️", L("ဖြတ်", "Trim")],
+  ["steps", SVG.steps, L("အဆင့်", "Steps")], ["text", SVG.text, L("စာသား", "Text")], ["style", SVG.style, L("စာတန်း", "Captions")], ["blur", SVG.blur, "Blur"],
+  ["audio", SVG.audio, L("အသံ", "Audio")], ["logo", SVG.logo, "Logo"], ["trim", SVG.trim, L("ဖြတ်", "Trim")],
 ];
 function build() {
   $("#ed") && $("#ed").remove();
@@ -68,7 +78,7 @@ function build() {
     <button class="ed-icon" id="edBack" title="${L("ပြန်ထွက်", "Back")}">←</button>
     <div class="ed-name"><b>${esc(E.job.title || "Video")}</b><span id="edSaved" class="ed-saved"></span></div>
     <button class="ed-icon" id="edUndo" title="Undo (⌘Z)">↶</button><button class="ed-icon" id="edRedo" title="Redo (⇧⌘Z)">↷</button>
-    <button class="ok ed-export" id="edExport">🎬 <span>${L("Export", "Export")}</span></button>
+    <button class="ed-export" id="edExport"><span>${L("Export", "Export")}</span></button>
   </header>
   <div class="ed-main">
     <section class="ed-stagecol">
@@ -85,7 +95,7 @@ function build() {
         <span class="ed-time" id="edTime">0:00.0</span>
         <input type="range" id="edScrub" min="0" max="1000" value="0">
         <span class="ed-time" id="edDur"></span>
-        <button class="ed-icon ed-pointbtn" id="edPoint" title="${L("ပုံပေါ်က တစ်နေရာကို ညွှန်ပြီး Assistant ကို ပြင်ခိုင်းမယ်", "Point at something in the picture for the Assistant")}">📍</button>
+        <button class="ed-icon ed-pointbtn" id="edPoint" title="${L("ပုံပေါ်က တစ်နေရာကို ညွှန်ပြီး Assistant ကို ပြင်ခိုင်းမယ်", "Point at something in the picture for the Assistant")}"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg></button>
       </div>
       <p class="ed-pointhint hide" id="edPointHint">📍 ${L("ပြင်ချင်တဲ့နေရာကို ပုံပေါ်မှာ နှိပ်ပါ", "Click the spot you want changed")} · <a href="#" id="edPointX">${L("မလုပ်တော့", "Cancel")}</a></p>
     </section>
@@ -98,9 +108,9 @@ function build() {
     <div class="tl-rows"><div class="tl-lane tl-subs" id="tlSubs"></div><div class="tl-lane tl-blur" id="tlBlur"></div>
       <div class="tl-trim l" id="tlTrimL"></div><div class="tl-trim r" id="tlTrimR"></div><div class="tl-head" id="tlHead"><i></i></div></div>
   </section>
-  <button class="ed-ai-fab" id="edAIfab"><span class="spark">✨</span><span>Assistant</span></button>
+  <button class="ed-ai-fab" id="edAIfab"><span class="spark">${SVG.spark}</span><span>Assistant</span></button>
   <aside class="ed-ai glass" id="edAI" aria-hidden="true">
-    <header><b>✨ Assistant</b><span class="small">${L("ပြင်ချင်တာ ရေးလိုက်ရုံပဲ", "Just type what to change")}</span><button class="ed-icon" id="edAIx">✕</button></header>
+    <header><b class="ai-ttl">${SVG.spark}Assistant</b><span class="small">${L("ပြင်ချင်တာ ရေးလိုက်ရုံပဲ", "Just type what to change")}</span><button class="ed-icon" id="edAIx">✕</button></header>
     <div class="ai-msgs" id="aiMsgs"></div>
     <div class="ai-chips" id="aiChips"></div>
     <div class="ai-point hide" id="aiPoint"></div>
@@ -550,7 +560,7 @@ function steps() {
     { k: "post", n: L("Post စာ (caption)", "Post details"), st: E.caption.trim() ? "ok" : "todo", d: "", acts: [["post", L("ဖွင့်", "Open")]] },
   ];
 }
-const ICON = { ok: "✓", warn: "!", todo: "", skip: "–", run: "" };
+const ICON = { ok: '<svg viewBox="0 0 16 16"><path d="M4 8.4l2.6 2.6L12 5.5"/></svg>', warn: "!", todo: "", skip: "–", run: "" };
 function stepsHTML() {
   return `<ol class="st-list">${steps().map((x) => `<li class="st-${x.st}" data-k="${x.k}"><i class="st-dot">${ICON[x.st]}</i>
       <span class="st-name"><b>${esc(x.n)}</b>${x.d ? `<small>${esc(x.d)}</small>` : ""}</span>

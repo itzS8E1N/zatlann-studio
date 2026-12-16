@@ -218,7 +218,7 @@ function showTab(t, animate = true) {
   store.set("tab", t);
 }
 $$("input[type=range]").forEach((r) => { const f = () => { const b = r.parentElement.querySelector(".rv"); if (b) b.textContent = r.value; }; r.oninput = f; f(); });
-$("#rFile").onchange = (e) => { const f = e.target.files && e.target.files[0]; $("#rFileName").textContent = "📁 " + (f ? f.name : L("ဖုန်း/ကွန်ပျူတာထဲက video တင်မယ်", "Upload a video from your device")); };
+$("#rFile").onchange = (e) => { const f = e.target.files && e.target.files[0]; $("#rFileName").textContent = f ? "✓ " + f.name : L("သို့မဟုတ် ဖုန်း/ကွန်ပျူတာထဲက video တင်မယ်", "or upload a video from your device"); };
 $("#rUrl").onkeydown = (e) => { if (e.key === "Enter") $("#rStart").click(); };
 
 // ================= config / voices =================
@@ -242,7 +242,7 @@ function fillConfig() {
   $("#aiKeyNow").innerHTML = (CFG.claude_key ? `✅ Claude key: <b>${esc(CFG.claude_key)}</b> · <a href="#" id="aiKeyDel">${L("ဖျက်", "remove")}</a>` : L("Claude key မထည့်ရသေးပါ", "No Claude key yet")) +
     (CFG.whisper ? "" : ` · ⚠️ ${L("Whisper မတင်ရသေးပါ — update.sh run ပါ", "Whisper not installed yet — run update.sh")}`);
   $("#ccNow").innerHTML = CFG.claude_code
-    ? `✅ <b>Claude Code</b> ${L("ရှိတယ် — Claude subscription နဲ့ ရေးမယ် (API ပိုက်ဆံ မကုန်)", "found — writes with your Claude subscription (no API bill)")}`
+    ? `<span class="dot-on"></span><b>Claude Code</b> ${L("ရှိတယ် — Claude subscription နဲ့ ရေးမယ် (API ပိုက်ဆံ မကုန်)", "found — writes with your Claude subscription (no API bill)")}`
     : `— Claude Code ${L("မရှိ (Mac မှာ start-mac.sh နဲ့ ဖွင့်ရင် သုံးလို့ရ)", "not found (available when you run it on your Mac with start-mac.sh)")}`;
   $("#ccTest").classList.toggle("hide", !CFG.claude_code);
   if ($("#aiKeyDel")) $("#aiKeyDel").onclick = async (e) => { e.preventDefault(); await api("/api/settings", { json: { claude_key: "-" } }); loadConfig(); };
@@ -374,7 +374,26 @@ $$("#rKind button").forEach((b) => b.onclick = () => setKind(b.dataset.k));
 setKind(KIND, false);
 window.addEventListener("load", () => setKind(KIND, false));
 function movieOptions() { return { ...recapOptions(), parts: +$("#mParts").value, part_sec: +$("#mSec").value, review_script: false }; }
+function shake(el) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); setTimeout(() => el.classList.remove("shake"), 520); }
+// peak-end: a short confetti burst that lands on the button
+function confetti(target) {
+  if (!target || REDUCE.matches) return;
+  const b = target.getBoundingClientRect(), cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+  const cols = ["#FFD43B", "#FFFFFF", "#FF6A5E", "#4CC98E", "#9DB1FF"];
+  for (let i = 0; i < 34; i++) {
+    const c = document.createElement("i"); c.className = "confetti";
+    const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 160;
+    c.style.cssText = `left:0;top:0;background:${cols[i % cols.length]};--x0:${cx + Math.cos(a) * d}px;--y0:${cy - 140 - Math.random() * 120}px;` +
+      `--x1:${cx + (Math.random() - .5) * b.width}px;--y1:${cy + (Math.random() - .5) * b.height * .6}px;--r:${(Math.random() - .5) * 720}deg;--d:${700 + Math.random() * 350}ms`;
+    document.body.appendChild(c); setTimeout(() => c.remove(), 1200);
+  }
+  target.classList.remove("land"); void target.offsetWidth; target.classList.add("land");
+}
 $("#rStart").onclick = () => busyBtn($("#rStart"), async () => {
+  if (!$("#rFile").files[0] && !$("#rUrl").value.trim()) {
+    shake($("#tab-recap .linkbox")); $("#rUrl").focus();
+    return toast(L("Link ထည့်ပါ (သို့) video file ရွေးပါ", "Paste a link or choose a video file"), true);
+  }
   try {
     let r;
     const f = $("#rFile").files[0];
@@ -416,6 +435,7 @@ async function pollRecap(force) {
     $$(".card", body).forEach((c, i) => { c.classList.add("enter"); c.style.setProperty("--i", i); });
     bindRecap(s);
     if (h && !first && !sameStatus) setTimeout(() => body.firstElementChild && body.firstElementChild.scrollIntoView({ behavior: REDUCE.matches ? "auto" : "smooth", block: "start" }), 120);
+    if (s.status === "done" && r.final && !first && !sameStatus) setTimeout(() => confetti($("#recapBody .dl-main")), 700);
   }
   if (["running", "queued"].includes(s.status)) poll("recap", pollRecap, 2000);
 }
@@ -504,13 +524,13 @@ const coverBlock = (r, name) => r.cover ? `<div class="coverbox"><img src="${r.c
 const segRow = (x) => `<div class="seg"><input type="number" step="0.1" value="${(+x.start).toFixed(1)}"><input type="number" step="0.1" value="${(+x.end).toFixed(1)}"><textarea rows="2">${esc(x.text)}</textarea><button class="mini danger" data-del>✕</button></div>`;
 function finalRecapView(s) {
   const r = s.result, sc = r.script || {};
-  return `<div class="card glass"><h2>🎉 ${L("ပြီးပါပြီ", "Done")}</h2>
+  return `<div class="card glass done-card"><h2>${L("Video ထွက်ပါပြီ", "Your video is ready")}</h2>
     <button class="edit-cta glass" data-edit="${esc(s.id)}"><i>✏️</i><span><b>${L("Editor ဖွင့်ပြီး ပြင်မယ်", "Open the editor")}</b>
       <small>${L("Preview ကြည့်ရင်း စာတန်း၊ blur၊ အသံ၊ logo ပြင် — ✨ Assistant ကိုလည်း ခိုင်းလို့ရတယ်", "Preview while you fix captions, blur, audio, logo — or ask ✨ Assistant")}</small></span><span class="go-arrow">→</span></button>
     ${r.final_stale ? `<p class="small" style="color:var(--warn)">⚠️ ${L("Editor မှာ ပြင်ထားတာတွေ ရှိတယ် — Editor ထဲက Export နှိပ်မှ video အသစ် ရမယ်", "You have edits that aren't exported yet — press Export in the editor")}</p>` : ""}
     <div class="final">
     <div class="media-col"><video src="${r.final}" controls playsinline poster="${r.final_thumb || ""}"></video>${coverBlock(r, (sc.title_my || "video").slice(0, 40))}</div>
-    <div class="meta"><a href="${r.final}" download="${esc((sc.title_my || "video").slice(0, 40))}.mp4"><button class="ok">⬇️ ${L("Video Download", "Download video")}</button></a>
+    <div class="meta"><a href="${r.final}" download="${esc((sc.title_my || "video").slice(0, 40))}.mp4"><button class="go dl-main">${L("Video Download", "Download video")}</button></a>
       <h3>${esc(sc.title_my || "")}</h3>
       <label>Caption<textarea rows="3" id="capText">${esc(sc.caption || "")}</textarea></label><button class="mini" id="copyCap">📋 Copy</button>
       <details><summary>${L("Cover prompt (Gemini/ChatGPT မှာ ပုံထုတ်ရန်)", "Cover prompt (make it in Gemini/ChatGPT)")}</summary><pre class="small">${esc(sc.thumbnail_prompt || "")}</pre></details>

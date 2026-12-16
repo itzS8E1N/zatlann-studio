@@ -56,11 +56,11 @@ else:
     pad = 170
     inner = (box[0] + pad, box[1] + pad, box[2] - pad, box[3] - pad)
     glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).rounded_rectangle((inner[0], inner[1] + 26, inner[2], inner[3] + 26), r - pad + 60, fill=(255, 122, 26, 150))
+    ImageDraw.Draw(glow).rounded_rectangle((inner[0], inner[1] + 26, inner[2], inner[3] + 26), r - pad + 60, fill=(255, 200, 40, 120))
     img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(40)))
-    ImageDraw.Draw(img).rounded_rectangle(inner, max(40, r - pad + 60), fill=(255, 138, 51, 255))
+    ImageDraw.Draw(img).rounded_rectangle(inner, max(40, r - pad + 60), fill=(255, 212, 59, 255))
     cx, cy, t = S / 2 + 18, S / 2 + 4, 120
-    ImageDraw.Draw(img).polygon([(cx - t * 0.8, cy - t), (cx - t * 0.8, cy + t), (cx + t, cy)], fill=(255, 255, 255, 255))
+    ImageDraw.Draw(img).polygon([(cx - t * 0.8, cy - t), (cx - t * 0.8, cy + t), (cx + t, cy)], fill=(23, 19, 10, 255))
 img.save(sys.argv[1])
 PY
 for s in 16 32 128 256 512; do
