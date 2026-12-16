@@ -129,6 +129,7 @@ Other operations:
 - {{"op":"delete","i":<index>}}
 - {{"op":"insert","after":<index, -1 = at the beginning>,"start":<sec>,"end":<sec>,"text":"..."}}
 - {{"op":"title","text":"<hook title shown at the top in the first seconds>"}}
+- {{"op":"caption","text":"<TikTok post caption (post_caption): Burmese, 1 emoji, about 5 hashtags>"}}
 - {{"op":"blur_add","x":0-1,"y":0-1,"w":0-1,"h":0-1,"start":<sec>,"end":<sec>}}  (box in the SOURCE video frame, 0-1 of width/height)
 - {{"op":"blur_set","i":<index>, any of x,y,w,h,start,end}}
 - {{"op":"blur_delete","i":<index>}}
@@ -138,6 +139,9 @@ Rules:
 - "bigger/smaller" for subtitles means font_size ±12 to ±20. "higher/lower" subtitles means sub_margin (bigger number = higher on screen).
 - When rewriting lines, keep each line short (fits a subtitle, about the same length as now) and its meaning; {style}
 - Line indexes are the "i" values in the project. Times are seconds in the video.
+- If the user clicked on the preview, "this/here/ဒါ/ဒီနေရာ" means the thing under the click: a caption line → change that line or caption settings;
+  a spot with original on-screen text → add or move a blur box there (SOURCE coordinates, a box around the click, from that time);
+  the logo → logo settings.
 - If the request is unclear or impossible, return no ops and ask one short question in "reply".
 - "reply": one or two short friendly sentences in the SAME language the user wrote in, saying what you changed.
 

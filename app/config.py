@@ -57,6 +57,9 @@ WHISPER_DIR = Path(env("WHISPER_DIR", str(DATA_DIR / "whisper")))
 # Optional cookies file (Netscape format) for yt-dlp / TikTok search
 COOKIES_FILE = env("COOKIES_FILE", "")
 
+# LOCAL_MODE=1 when running on the user's own Mac (start-mac.sh): no password, only reachable from this computer
+LOCAL_MODE = env("LOCAL_MODE", "0") == "1"
+
 # MOCK_MODE=1 runs everything offline with fake AI output (for testing the pipeline)
 MOCK_MODE = env("MOCK_MODE", "0") == "1"
 

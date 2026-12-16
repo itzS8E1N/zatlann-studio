@@ -238,13 +238,17 @@ function fillConfig() {
   $("#voiceGrid").innerHTML = CFG.voices.map((v) => `<button ${v.ready ? "" : "disabled"} data-pv="${v.id}">▶ ${esc(vname(v))}</button>`).join("");
   $$("#voiceGrid button").forEach((b) => b.onclick = () => preview(b.dataset.pv, $("#pvText").value, b));
   $("#aiTrans").value = st.transcriber || "whisper"; $("#aiWModel").value = st.whisper_model || "small";
-  $("#aiProv").value = st.ai_provider || "auto"; $("#aiCModel").value = st.claude_model || "claude-haiku-5-5";
+  $("#aiProv").value = st.ai_provider || "auto"; $("#aiCModel").value = st.claude_model || "claude-sonnet-5-5";
   $("#aiKeyNow").innerHTML = (CFG.claude_key ? `✅ Claude key: <b>${esc(CFG.claude_key)}</b> · <a href="#" id="aiKeyDel">${L("ဖျက်", "remove")}</a>` : L("Claude key မထည့်ရသေးပါ", "No Claude key yet")) +
     (CFG.whisper ? "" : ` · ⚠️ ${L("Whisper မတင်ရသေးပါ — update.sh run ပါ", "Whisper not installed yet — run update.sh")}`);
+  $("#ccNow").innerHTML = CFG.claude_code
+    ? `✅ <b>Claude Code</b> ${L("ရှိတယ် — Claude subscription နဲ့ ရေးမယ် (API ပိုက်ဆံ မကုန်)", "found — writes with your Claude subscription (no API bill)")}`
+    : `— Claude Code ${L("မရှိ (Mac မှာ start-mac.sh နဲ့ ဖွင့်ရင် သုံးလို့ရ)", "not found (available when you run it on your Mac with start-mac.sh)")}`;
+  $("#ccTest").classList.toggle("hide", !CFG.claude_code);
   if ($("#aiKeyDel")) $("#aiKeyDel").onclick = async (e) => { e.preventDefault(); await api("/api/settings", { json: { claude_key: "-" } }); loadConfig(); };
-  $("#sysInfo").textContent = `Gemini keys: ${CFG.gemini_keys}   Claude: ${CFG.claude ? "✅" : "—"}   ${L("စာရေး", "Writer")}: ${CFG.settings.ai_provider}   Whisper: ${CFG.whisper ? "✅" : "—"}\n` +
+  $("#sysInfo").textContent = `Gemini keys: ${CFG.gemini_keys}   Claude API: ${CFG.claude ? "✅" : "—"}   Claude Code: ${CFG.claude_code ? "✅" : "—"}   ${L("စာရေး", "Writer")}: ${CFG.settings.ai_provider}   Whisper: ${CFG.whisper ? "✅" : "—"}\n` +
     `Models: ${JSON.stringify(CFG.models, null, 1)}\n` + (CFG.mock ? L("⚠️ MOCK_MODE — AI အစစ် မသုံးပါ (စမ်းသပ်ရန်)", "⚠️ MOCK_MODE — no real AI (testing)") : "");
-  if (!CFG.gemini && !CFG.claude && !CFG.mock) toast(L("⚠️ Gemini API key မထည့်ရသေးဘူး — .env ထဲ GEMINI_API_KEYS ထည့်ပါ", "⚠️ Gemini API key not set — add GEMINI_API_KEYS to .env"), true);
+  if (!CFG.gemini && !CFG.claude && !CFG.claude_code && !CFG.mock) toast(L("⚠️ Gemini API key မထည့်ရသေးဘူး — .env ထဲ GEMINI_API_KEYS ထည့်ပါ", "⚠️ Gemini API key not set — add GEMINI_API_KEYS to .env"), true);
 }
 async function preview(voice, text, btn) {
   const old = btn ? btn.innerHTML : ""; if (btn) btn.innerHTML = `<span class="spinner"></span>`;
@@ -272,6 +276,10 @@ $("#aiTest").onclick = (e) => busyBtn(e.currentTarget, async () => {
     const r = await api("/api/ai/test", { json: { provider: "claude" } });
     toast("✅ Claude: " + (r.reply || "OK"));
   } catch (er) { toast(er.message, true); }
+});
+$("#ccTest").onclick = (e) => busyBtn(e.currentTarget, async () => {
+  try { const r = await api("/api/ai/test", { json: { provider: "claude_code" } }); toast("✅ Claude Code: " + (r.reply || "OK")); }
+  catch (er) { toast(er.message, true); }
 });
 $("#saveSettings").onclick = async () => {
   await api("/api/settings", { json: { logo_pos: $("#logoPos").value, logo_width: +$("#logoWidth").value, logo_opacity: +$("#logoOpacity").value, default_voice: $("#defVoice").value } }).catch((e) => toast(e.message, true));

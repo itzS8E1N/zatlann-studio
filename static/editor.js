@@ -29,6 +29,7 @@ async function openEditor(jobId) {
     subs: r.subs || [], total: r.total || r.probe.duration, voiceDirty: !!r.voice_dirty,
     t: 0, playing: false, tab: "text", selSeg: -1, selReg: -1, undo: [], redo: [], chat: [], saved: true, mode: "live",
     final: r.final, finalStale: !!r.final_stale, busy: false, rec: new Set(r.rec_texts || []),
+    caption: (r.script || {}).caption || "", thumbUrl: r.post_thumb || "", point: null, pointMode: false, sure: null,
   });
   if (E.opts.sub_margin === undefined || E.opts.sub_margin === null) E.opts.sub_margin = "auto";
   build();
@@ -55,7 +56,7 @@ window.addEventListener("popstate", () => { if (E.open) closeEditor(true); });
 
 // ---------------------------------------------------------------- layout
 const TABS = () => [
-  ["text", "💬", L("စာသား", "Text")], ["style", "🅰️", L("စာတန်း", "Captions")], ["blur", "🌫️", "Blur"],
+  ["steps", "🧩", L("အဆင့်", "Steps")], ["text", "💬", L("စာသား", "Text")], ["style", "🅰️", L("စာတန်း", "Captions")], ["blur", "🌫️", "Blur"],
   ["audio", "🎵", L("အသံ", "Audio")], ["logo", "🏷️", "Logo"], ["trim", "✂️", L("ဖြတ်", "Trim")],
 ];
 function build() {
@@ -84,7 +85,9 @@ function build() {
         <span class="ed-time" id="edTime">0:00.0</span>
         <input type="range" id="edScrub" min="0" max="1000" value="0">
         <span class="ed-time" id="edDur"></span>
+        <button class="ed-icon ed-pointbtn" id="edPoint" title="${L("ပုံပေါ်က တစ်နေရာကို ညွှန်ပြီး Assistant ကို ပြင်ခိုင်းမယ်", "Point at something in the picture for the Assistant")}">📍</button>
       </div>
+      <p class="ed-pointhint hide" id="edPointHint">📍 ${L("ပြင်ချင်တဲ့နေရာကို ပုံပေါ်မှာ နှိပ်ပါ", "Click the spot you want changed")} · <a href="#" id="edPointX">${L("မလုပ်တော့", "Cancel")}</a></p>
     </section>
     <section class="ed-side glass">
       <nav class="ed-tabs" id="edTabs">${TABS().map(([k, i, n]) => `<button data-t="${k}"><i>${i}</i><span>${n}</span></button>`).join("")}<span class="ed-tabind"></span></nav>
@@ -100,6 +103,7 @@ function build() {
     <header><b>✨ Assistant</b><span class="small">${L("ပြင်ချင်တာ ရေးလိုက်ရုံပဲ", "Just type what to change")}</span><button class="ed-icon" id="edAIx">✕</button></header>
     <div class="ai-msgs" id="aiMsgs"></div>
     <div class="ai-chips" id="aiChips"></div>
+    <div class="ai-point hide" id="aiPoint"></div>
     <form class="ai-input" id="aiForm"><textarea id="aiText" rows="1" placeholder="${L("ဥပမာ — စာတန်းကို ပိုကြီးပြီး အဝါရောင်ပြောင်းပေး", "e.g. make the captions bigger and yellow")}"></textarea><button class="ok" id="aiSend" aria-label="send">➤</button></form>
   </aside>`;
   document.body.appendChild(el);
@@ -110,8 +114,9 @@ function build() {
   E.mus = null; setMusic();
   vid.addEventListener("loadedmetadata", () => { layout(); drawOverlay(); });
   vid.addEventListener("error", () => toast(L("Preview video ဖွင့်မရပါ", "Couldn't load the preview video"), true));
+  E.logoImg = null; if (E.meta.has_logo) { E.logoImg = new Image(); E.logoImg.src = "/assets/logo.png"; }
   bindTop(); bindTabs(); bindStage(); bindTimeline(); bindAI();
-  setTab("text"); renderTimeline(); layout(); seek(0); updUndo(); setSaved(true);
+  setTab("steps"); renderTimeline(); layout(); seek(0); updUndo(); setSaved(true);
   new ResizeObserver(() => { layout(); drawOverlay(); renderTimeline(); }).observe($("#edStage"));
   if (E.final) { $("#edFinal").src = E.final; }
   $("#edModes").classList.toggle("hide", !E.final);
@@ -120,8 +125,8 @@ function build() {
 }
 
 // ---------------------------------------------------------------- state changes (undo, save)
-const snap = () => JSON.stringify({ segs: E.segs, regs: E.regs, opts: E.opts, title: E.title });
-function restore(j) { const o = JSON.parse(j); E.segs = o.segs; E.regs = o.regs; E.opts = o.opts; E.title = o.title; afterChange(true); }
+const snap = () => JSON.stringify({ segs: E.segs, regs: E.regs, opts: E.opts, title: E.title, caption: E.caption });
+function restore(j) { const o = JSON.parse(j); E.segs = o.segs; E.regs = o.regs; E.opts = o.opts; E.title = o.title; if (o.caption !== undefined) E.caption = o.caption; afterChange(true); }
 function change(fn, { coalesce = null, voice = false } = {}) {
   const before = snap();
   if (!(coalesce && E.lastCoalesce === coalesce && Date.now() - E.lastT < 1500)) { E.undo.push(before); if (E.undo.length > 80) E.undo.shift(); E.redo = []; }
@@ -140,7 +145,7 @@ function undo() { if (!E.undo.length) return; E.redo.push(snap()); restore(E.und
 function redo() { if (!E.redo.length) return; E.undo.push(snap()); restore(E.redo.pop()); }
 function updUndo() { $("#edUndo").disabled = !E.undo.length; $("#edRedo").disabled = !E.redo.length; }
 function setSaved(ok, txt) { const s = $("#edSaved"); if (!s) return; s.textContent = txt || (ok ? "✓ " + L("သိမ်းပြီး", "Saved") : L("သိမ်းနေ...", "Saving...")); s.classList.toggle("dim", !ok); }
-function payload() { return { segments: E.segs, regions: E.regs, options: E.opts, title: E.title }; }
+function payload() { return { segments: E.segs, regions: E.regs, options: E.opts, title: E.title, caption: E.caption, thumb: E.thumbUrl }; }
 function scheduleSave() { E.saved = false; setSaved(false); clearTimeout(E.saveT); E.saveT = setTimeout(save, 1100); }
 async function save() {
   clearTimeout(E.saveT);
@@ -182,15 +187,15 @@ function setMode(m) {
 }
 
 // ---------------------------------------------------------------- jobs (update voice / export)
-async function runJob(kind) {
+async function runJob(kind, extra) {
   if (E.busy) return;
   pause();
   await save();
-  try { await api(`/api/recap/${E.id}/${kind}`, { json: payload() }); }
+  try { await api(`/api/recap/${E.id}/${kind}`, { json: kind === "rerun" ? extra : payload() }); }
   catch (e) { return toast(e.message, true); }
   E.busy = true; E.jobKind = kind;
   $("#edBusy").classList.remove("hide"); $("#edExport").disabled = true;
-  setBusy(kind === "export" ? L("Video ထုတ်နေတယ်...", "Exporting...") : L("အသံ အသစ်သွင်းနေတယ်...", "Recording new voice..."), null);
+  setBusy(kind === "export" ? L("Video ထုတ်နေတယ်...", "Exporting...") : kind === "rerun" ? L("ပြန်လုပ်နေတယ်...", "Redoing...") : L("အသံ အသစ်သွင်းနေတယ်...", "Recording new voice..."), null);
   pollJob();
 }
 function setBusy(msg, pct) { $("#edBusyMsg").textContent = msg; const b = $("#edBusyBar"); b.parentElement.classList.toggle("indet", pct == null); b.style.width = (pct == null ? 30 : pct) + "%"; }
@@ -198,7 +203,7 @@ async function pollJob() {
   let s; try { s = await api("/api/jobs/" + E.id); } catch (e) { E.pollT = setTimeout(pollJob, 2500); return; }
   if (!E.open) return;
   if (["running", "queued"].includes(s.status)) {
-    const lbl = s.stage === "voice" ? L("🎙️ အသံသွင်းနေတယ်", "🎙️ Recording voice") : L("🎬 Video ထုတ်နေတယ်", "🎬 Exporting video");
+    const lbl = { script: L("✍️ Script ရေးနေတယ်", "✍️ Writing the script"), voice: L("🎙️ အသံသွင်းနေတယ်", "🎙️ Recording voice"), detect_text: L("🔎 စာတွေ ရှာနေတယ်", "🔎 Finding text to blur") }[s.stage] || L("🎬 Video ထုတ်နေတယ်", "🎬 Exporting video");
     setBusy(`${lbl}${s.progress_label ? " · " + s.progress_label : ""}`, s.progress);
     E.pollT = setTimeout(pollJob, 1500); return;
   }
@@ -207,6 +212,13 @@ async function pollJob() {
   const r = s.result; E.job = s;
   E.subs = r.subs || []; E.total = r.total || E.total; E.voiceDirty = !!r.voice_dirty; E.finalStale = !!r.final_stale;
   if (r.narration) { const at = E.t; E.nar = new Audio(r.narration); E.nar.preload = "auto"; seek(at); }
+  if (E.jobKind === "rerun") {   // the script / blur boxes were made again — load them
+    E.segs = JSON.parse(JSON.stringify((r.script || {}).segments || [])); E.regs = JSON.parse(JSON.stringify(r.regions || []));
+    E.title = (r.script || {}).title_my || ""; E.caption = (r.script || {}).caption || E.caption;
+    E.undo = []; E.redo = []; updUndo();
+    if (r.final) { E.final = r.final; $("#edFinal").src = r.final; $("#edModes").classList.remove("hide"); }
+    toast("✅ " + L("ပြန်လုပ်ပြီးပါပြီ", "Redone")); renderTimeline(); renderPanel(); drawOverlay(); return;
+  }
   if (E.jobKind === "export" && r.final) {
     E.final = r.final; $("#edFinal").src = r.final; $("#edModes").classList.remove("hide");
     setMode("final");
@@ -375,6 +387,7 @@ function bindStage() {
   const st = $("#edStage");
   st.addEventListener("pointerdown", (e) => {
     if (E.mode !== "live") return;
+    if (E.pointMode) { e.preventDefault(); return pointAt(e); }
     const g = E.g, rect = st.getBoundingClientRect();
     const box = e.target.closest(".ov-blur"), sub = e.target.closest(".ov-sub");
     if (box) {
@@ -410,6 +423,8 @@ function bindStage() {
     if (E.selReg >= 0) selectReg(-1); else toggle();
   });
   $("#edPlay").onclick = toggle;
+  $("#edPoint").onclick = () => setPointMode(!E.pointMode);
+  $("#edPointX").onclick = (e) => { e.preventDefault(); setPointMode(false); };
   $("#edScrub").oninput = (e) => seek((+e.target.value / 1000) * E.total);
 }
 
@@ -458,7 +473,9 @@ function renderPanel() {
   const p = $("#edPanel"); if (!p) return;
   const o = E.opts;
   let h = "";
-  if (E.tab === "text") {
+  if (E.tab === "steps") {
+    h = stepsHTML();
+  } else if (E.tab === "text") {
     h = `<div class="ed-voicebar${E.voiceDirty ? " show" : ""}" id="edVoiceBar"><span>🎙️ ${L("စာသား ပြောင်းထားလို့ အသံကို update လုပ်ရမယ်", "Text changed — update the voice")}</span><button class="mini ok" id="edRevoice">${L("အသံ Update", "Update voice")}</button></div>
       <button class="ed-recall" id="edRecAll"><i>🎙️</i><span><b>${L("ကိုယ့်အသံနဲ့ သွင်းမယ်", "Record with my own voice")}</b>
         <small>${L("အခမဲ့ · စာကြောင်းတွေ တစ်ကြောင်းချင်း ပေါ်လာမယ်၊ ဖတ်ပြီး Space နှိပ်ရုံပဲ", "Free · lines appear one by one — read, then press Space")} · ${E.segs.filter((x) => E.rec.has(x.text)).length}/${E.segs.length}</small></span></button>
@@ -512,7 +529,73 @@ function renderPanel() {
       <button class="mini" id="trReset">↺ ${L("အစအဆုံး အပြည့်", "Full length")}</button>`;
   }
   p.innerHTML = h;
-  bindPanel();
+  if (E.tab === "steps") bindSteps(); else bindPanel();
+}
+
+// ---------------------------------------------------------------- Steps (the whole pipeline, each with Open / Redo)
+function steps() {
+  const r = E.job.result || {}, n = E.segs.length;
+  const heard = ((r.transcript || {}).segments || []).length;
+  return [
+    { k: "download", n: L("Video ယူပြီး", "Video in"), st: r.source_video ? "ok" : "todo", d: r.probe ? `${fmt(r.probe.duration)} · ${r.probe.width}×${r.probe.height}` : "" },
+    { k: "transcribe", n: L("စကား နားထောင်ပြီး", "Speech heard"), st: r.transcript ? "ok" : "todo", d: r.transcript ? (heard ? `${heard} ${L("ကြောင်း", "lines")}` : L("စကားသံ မပါ", "no speech")) : "" },
+    { k: "check", n: L("TikTok မှာ စစ်ပြီး", "TikTok checked"), st: r.check ? "ok" : "skip", d: r.check ? ((r.check.matches || []).length ? `⚠️ ${(r.check.matches || []).length} ${L("ခု တူတာ တွေ့", "similar found")}` : L("မတွေ့ပါ", "none found")) : L("ကျော်ထား", "skipped") },
+    { k: "script", n: L("Script ရေးပြီး", "Script written"), st: n ? "ok" : "todo", d: `${n} ${L("ကြောင်း", "lines")}`, acts: [["open:text", L("ဖွင့်", "Open")], ["redo:script", L("ပြန်ရေး", "Redo")]] },
+    { k: "voice", n: L("အသံ ထည့်ပြီး", "Voiceover added"), st: !r.narration ? "todo" : E.voiceDirty ? "warn" : "ok",
+      d: E.voiceDirty ? L("စာ ပြောင်းထားလို့ update လိုတယ်", "text changed — needs an update") : `${E.segs.filter((x) => E.rec.has(x.text)).length}/${n} ${L("ကိုယ့်အသံ", "own voice")}`, acts: [["revoice", E.voiceDirty ? L("Update", "Update") : L("ပြန်သွင်း", "Redo")]] },
+    { k: "blur", n: L("မူရင်းစာ Blur ပြီး", "Original text blurred"), st: !E.opts.blur_text ? "skip" : E.regs.length ? "ok" : "todo", d: `${E.regs.length} box`, acts: [["open:blur", L("ဖွင့်", "Open")], ["redo:detect_text", L("ပြန်ရှာ", "Redo")]] },
+    { k: "captions", n: L("စာတန်း", "Captions"), st: E.opts.subtitles ? "ok" : "skip", d: `${E.opts.sub_style} · ${E.opts.font_size}px`, acts: [["open:style", L("ဖွင့်", "Open")]] },
+    { k: "export", n: L("Video ထုတ်ပြီး", "Video exported"), st: !E.final ? "todo" : E.finalStale ? "warn" : "ok", d: E.finalStale ? L("ပြင်ထားတာတွေ မပါသေး", "has older edits") : E.final ? "1080×1920" : "", acts: [["export", E.final ? L("ထပ်ထုတ်", "Again") : "Export"]].concat(E.final ? [["view", L("ကြည့်", "View")]] : []) },
+    { k: "thumb", n: "Thumbnail", st: E.thumbUrl ? "ok" : E.thumbBusy ? "run" : "todo", d: E.thumbBusy ? L("လုပ်နေတယ်...", "making...") : "", acts: [["thumb", E.thumbUrl ? L("ပြန်လုပ်", "Again") : L("လုပ်မယ်", "Make")]].concat(E.thumbUrl ? [["thumbdl", "⬇️"]] : []) },
+    { k: "post", n: L("Post စာ (caption)", "Post details"), st: E.caption.trim() ? "ok" : "todo", d: "", acts: [["post", L("ဖွင့်", "Open")]] },
+  ];
+}
+const ICON = { ok: "✓", warn: "!", todo: "", skip: "–", run: "" };
+function stepsHTML() {
+  return `<ol class="st-list">${steps().map((x) => `<li class="st-${x.st}" data-k="${x.k}"><i class="st-dot">${ICON[x.st]}</i>
+      <span class="st-name"><b>${esc(x.n)}</b>${x.d ? `<small>${esc(x.d)}</small>` : ""}</span>
+      <span class="st-acts">${(x.acts || []).map(([a, t]) => `<button class="mini${a === "export" || a === "revoice" && x.st === "warn" ? " ok" : ""}" data-act="${a}">${esc(t)}</button>`).join("")}</span></li>`).join("")}</ol>
+    <div class="st-post${E.showPost ? "" : " hide"}" id="stPost"><textarea id="stCaption" rows="4" placeholder="${L("TikTok caption + hashtag", "TikTok caption + hashtags")}">${esc(E.caption)}</textarea>
+      <div class="ed-row"><button class="mini ok" id="stCopy">📋 ${L("Copy", "Copy")}</button><button class="mini" id="stAsk">✨ ${L("AI နဲ့ ပြန်ရေး", "Rewrite with AI")}</button></div></div>
+    <p class="small">${L("အဆင့်တိုင်းကို ပြန်လုပ်လို့ရတယ်။ \"ပြန်ရေး/ပြန်ရှာ\" က ကိုယ်ပြင်ထားတာကို အစားထိုးမှာမို့ နှစ်ခါ နှိပ်ရမယ်။", "Any step can be redone. \"Redo\" on the script or blur replaces your edits, so it needs a second click.")}</p>`;
+}
+function bindSteps() {
+  $$("#edPanel [data-act]").forEach((b) => b.onclick = () => stepAct(b.dataset.act, b));
+  const ta = $("#stCaption");
+  if (ta) ta.oninput = () => { E.caption = ta.value; scheduleSave(); };
+  if ($("#stCopy")) $("#stCopy").onclick = async () => { try { await navigator.clipboard.writeText(E.caption); toast("📋 " + L("Copy ကူးပြီး", "Copied")); } catch (e) { ta.select(); } };
+  if ($("#stAsk")) $("#stAsk").onclick = () => { aiShow(true); $("#aiText").value = L("TikTok caption ကို ပိုဆွဲဆောင်အောင် ပြန်ရေးပေး၊ hashtag ၅ ခု ထည့်ပေး", "Rewrite the TikTok caption to be more catchy, with 5 hashtags"); autoGrow($("#aiText")); };
+}
+async function stepAct(a, btn) {
+  if (a.startsWith("open:")) return setTab(a.slice(5));
+  if (a === "revoice") return runJob("revoice");
+  if (a === "export") return runJob("export");
+  if (a === "view") return setMode("final");
+  if (a === "post") { E.showPost = !E.showPost; renderPanel(); if (E.showPost) $("#stCaption").focus(); return; }
+  if (a === "thumbdl") { const l = document.createElement("a"); l.href = E.thumbUrl; l.download = (E.title || "thumbnail").slice(0, 40) + ".jpg"; l.click(); return; }
+  if (a === "thumb") return makeThumb();
+  if (a.startsWith("redo:")) {
+    if (E.sure !== a) { E.sure = a; btn.textContent = L("သေချာလား? ထပ်နှိပ်", "Sure? Click again"); btn.classList.add("danger"); setTimeout(() => { if (E.sure === a) { E.sure = null; if (E.tab === "steps") renderPanel(); } }, 3500); return; }
+    E.sure = null; return runJob("rerun", { from: a.slice(5) });
+  }
+}
+async function makeThumb() {
+  if (E.thumbBusy) return;
+  const fd = new FormData();
+  fd.append("options", JSON.stringify({ source_job: E.id, title: E.title || E.job.title || "Recap", style: "recap", count: 1, aspect: "9:16" }));
+  let r; try { r = await api("/api/thumb", { method: "POST", body: fd }); } catch (e) { return toast(e.message, true); }
+  E.thumbBusy = true; if (E.tab === "steps") renderPanel();
+  const poll = async () => {
+    let s; try { s = await api("/api/jobs/" + r.id); } catch (e) { return setTimeout(poll, 2500); }
+    if (!E.open) return;
+    if (["running", "queued"].includes(s.status)) return setTimeout(poll, 1500);
+    E.thumbBusy = false;
+    const u = ((s.result || {}).thumbs || [])[0];
+    if (s.status === "error" || !u) toast("❌ Thumbnail: " + tr(s.error || ""), true);
+    else { E.thumbUrl = u; save(); toast("🖼️ " + L("Thumbnail ရပြီ", "Thumbnail ready")); }
+    if (E.tab === "steps") renderPanel();
+  };
+  poll();
 }
 const segRow = (s, i) => `<div class="sg-row${i === E.selSeg ? " sel" : ""}" data-i="${i}">
   <div class="sg-meta"><button class="sg-time" data-seek="${i}" title="${L("ဒီနေရာ ဖွင့်", "Play from here")}">▶ ${fmt(s.start)}</button>
@@ -740,6 +823,99 @@ function openPrompter(start) {
   show(); meter();
 }
 
+// ---------------------------------------------------------------- picture of the current frame (for Before/After and pointing)
+function wrapLines(ctx, text, maxW) {
+  const out = []; let line = "";
+  for (const word of text.split(/(\s+)/)) {
+    const tryL = line + word;
+    if (ctx.measureText(tryL).width <= maxW || !line.trim()) { line = tryL; continue; }
+    out.push(line.trim()); line = word.trimStart();
+  }
+  if (line.trim()) out.push(line.trim());
+  // Burmese often has no spaces — break long lines by characters
+  return out.flatMap((l) => { if (ctx.measureText(l).width <= maxW) return [l];
+    const parts = []; let cur = ""; for (const ch of [...l]) { if (ctx.measureText(cur + ch).width > maxW && cur) { parts.push(cur); cur = ch; } else cur += ch; } if (cur) parts.push(cur); return parts; });
+}
+function renderFrame(st, W = 270) {
+  const H = Math.round(W * 16 / 9), k = W / OUT_W, v = $("#edVid");
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const ctx = c.getContext("2d"), o = st.opts, t = E.t;
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  const w = E.probe.width || 1080, h = E.probe.height || 1920, near = Math.abs(w / h - 9 / 16) < 0.08;
+  const sc = near ? Math.max(W / w, H / h) : Math.min(W / w, H / h), vw = w * sc, vh = h * sc, vx = (W - vw) / 2, vy = (H - vh) / 2;
+  try {
+    if (!near) { ctx.save(); ctx.filter = "blur(10px) brightness(0.55)"; const s2 = Math.max(W / w, H / h); ctx.drawImage(v, (W - w * s2) / 2, (H - h * s2) / 2, w * s2, h * s2); ctx.restore(); }
+    ctx.drawImage(v, vx, vy, vw, vh);
+    if (o.blur_text) st.regs.forEach((r) => { if (t < r.start || t > r.end) return;
+      ctx.save(); ctx.beginPath(); ctx.rect(vx + r.x * vw, vy + r.y * vh, r.w * vw, r.h * vh); ctx.clip(); ctx.filter = "blur(7px)"; ctx.drawImage(v, vx, vy, vw, vh); ctx.restore(); });
+  } catch (e) { /* video not ready */ }
+  if (o.logo && E.logoImg && E.logoImg.complete && E.logoImg.naturalWidth) {
+    const m = 40 * k, lw = o.logo_width * k, lh = lw * E.logoImg.naturalHeight / E.logoImg.naturalWidth;
+    const x = o.logo_pos.endsWith("l") ? m : W - m - lw, y = o.logo_pos.startsWith("t") ? m + 60 * k : H - m - 260 * k - lh;
+    ctx.globalAlpha = o.logo_opacity; ctx.drawImage(E.logoImg, x, y, lw, lh); ctx.globalAlpha = 1;
+  }
+  const font = (px) => `700 ${px}px "Noto Sans Myanmar", sans-serif`;
+  ctx.textAlign = "center"; ctx.lineJoin = "round";
+  if (o.hook_title && st.title && t < (o.hook_seconds || 3)) {
+    const fs = o.font_size * 1.15 * 0.86 * k; ctx.font = font(fs);
+    wrapLines(ctx, st.title, W * 0.86).forEach((l, i) => { const y = 330 * k + fs * (i + 1) * 1.3;
+      ctx.lineWidth = Math.max(2, 6 * k); ctx.strokeStyle = "#000"; ctx.strokeText(l, W / 2, y); ctx.fillStyle = o.hook_color || "#FFE500"; ctx.fillText(l, W / 2, y); });
+  }
+  const sub = o.subtitles ? (() => { for (let i = 0; i < st.segs.length; i++) { const x = st.segs[i]; if (t >= x.start && t < x.end) return x.text; } return null; })() : null;
+  if (sub) {
+    const fs = o.font_size * 0.86 * k; ctx.font = font(fs);
+    const lines = wrapLines(ctx, sub, W - 230 * k), lh = fs * 1.45, mp = (o.sub_margin === "auto" || o.sub_margin === "" ? autoMargin() : +o.sub_margin) * k;
+    const cx = (80 * k + W - 150 * k) / 2, bottom = H - mp;
+    lines.forEach((l, i) => { const y = bottom - (lines.length - 1 - i) * lh - fs * 0.35;
+      if (o.sub_style === "box") { const tw = ctx.measureText(l).width; ctx.fillStyle = "rgba(0,0,0,.72)"; ctx.fillRect(cx - tw / 2 - 8 * k, y - fs * 1.05, tw + 16 * k, fs * 1.45); }
+      else { ctx.lineWidth = Math.max(2, (o.sub_style === "yellow" ? 6 : 5) * k * 1.8); ctx.strokeStyle = "#000"; ctx.strokeText(l, cx, y); }
+      ctx.fillStyle = o.sub_color || (o.sub_style === "yellow" ? "#FFE600" : "#FFFFFF"); ctx.fillText(l, cx, y); });
+  }
+  return c;
+}
+const curState = () => ({ segs: E.segs, regs: E.regs, opts: E.opts, title: E.title });
+function seekWait(t) {
+  return new Promise((res) => { const v = $("#edVid"); if (Math.abs(v.currentTime - t) < 0.05 && v.readyState >= 2) { seek(t); return res(); }
+    const done = () => { v.removeEventListener("seeked", done); clearTimeout(tm); res(); }; const tm = setTimeout(done, 1500);
+    v.addEventListener("seeked", done); seek(t); });
+}
+
+// ---------------------------------------------------------------- point at something on the preview
+function setPointMode(on) {
+  E.pointMode = on; pause();
+  $("#edStage").classList.toggle("pointing", on); $("#edPoint").classList.toggle("on", on); $("#edPointHint").classList.toggle("hide", !on);
+}
+function pointAt(e) {
+  const st = $("#edStage"), rect = st.getBoundingClientRect(), g = E.g || geom();
+  const px = e.clientX - rect.left, py = e.clientY - rect.top;
+  const x = clamp(px / rect.width, 0, 1), y = clamp(py / rect.height, 0, 1);
+  const sx = (px - g.vx) / g.vw, sy = (py - g.vy) / g.vh;
+  const under = document.elementsFromPoint(e.clientX, e.clientY);
+  const hit = (sel) => under.find((el) => el.matches && el.matches(sel));
+  let target = "", label = "";
+  const sub = hit(".ov-sub"), box = hit(".ov-blur"), logo = hit(".ov-logo"), hook = hit(".ov-hook");
+  if (sub) { const i = +sub.dataset.sub; target = `caption line i=${i}: "${E.segs[i].text}"`; label = L("စာတန်း", "caption") + " #" + (i + 1); }
+  else if (box) { const i = +box.dataset.r; target = `blur box i=${i}`; label = "Blur #" + (i + 1); }
+  else if (logo) { target = "the channel logo"; label = "Logo"; }
+  else if (hook) { target = `the hook title "${E.title}"`; label = "Hook"; }
+  else { const a = activeSub(E.t); target = "the video picture" + (a ? ` (caption line i=${a.i} is on screen: "${a.text}")` : ""); label = L("ပုံ", "picture"); }
+  E.point = { t: +E.t.toFixed(2), x: +x.toFixed(3), y: +y.toFixed(3), target,
+    src: sx >= 0 && sx <= 1 && sy >= 0 && sy <= 1 ? { x: +sx.toFixed(3), y: +sy.toFixed(3) } : null };
+  const c = renderFrame(curState(), 360), ctx = c.getContext("2d");
+  ctx.strokeStyle = "#ff2d2d"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x * c.width, y * c.height, 22, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = "#ff2d2d"; ctx.beginPath(); ctx.arc(x * c.width, y * c.height, 4, 0, Math.PI * 2); ctx.fill();
+  try { E.pointFrame = c.toDataURL("image/jpeg", 0.8); } catch (er) { E.pointFrame = null; }
+  setPointMode(false);
+  $$(".ed-pin").forEach((p) => p.remove());
+  const pin = document.createElement("div"); pin.className = "ed-pin"; pin.style.left = px + "px"; pin.style.top = py + "px"; st.appendChild(pin);
+  $("#aiPoint").innerHTML = `<span>📍 ${fmt(E.t)} · ${esc(label)}</span><button class="ed-icon sm" id="aiPointX" title="${L("ဖယ်", "Remove")}">✕</button>`;
+  $("#aiPoint").classList.remove("hide"); $("#aiPointX").onclick = clearPoint;
+  aiShow(true);
+  $("#aiText").placeholder = L("ဒီနေရာကို ဘာပြင်ရမလဲ — ဥပမာ \"ဒီစာကို အဝါရောင် ပြောင်း\"", "What should change here? e.g. \"make this yellow\"");
+}
+function clearPoint() { E.point = null; E.pointFrame = null; $("#aiPoint").classList.add("hide"); $$(".ed-pin").forEach((p) => p.remove());
+  $("#aiText").placeholder = L("ဥပမာ — စာတန်းကို ပိုကြီးပြီး အဝါရောင်ပြောင်းပေး", "e.g. make the captions bigger and yellow"); }
+
 // ---------------------------------------------------------------- AI assistant
 const AI_IDEAS = () => [
   L("စာတန်းကို ပိုကြီးပြီး အဝါရောင် ပြောင်းပေး", "Make the captions bigger and yellow"),
@@ -785,13 +961,21 @@ async function aiAsk(text) {
   E.chat.push({ role: "user", text });
   const typing = aiBubble("ai typing", "", "");
   $(".b", typing).innerHTML = "<i></i><i></i><i></i>";
+  const point = E.point, frame = E.pointFrame; clearPoint();
+  const think = document.createElement("ul"); think.className = "ai-think"; typing.appendChild(think);
+  const tSteps = [point ? L("ညွှန်ထားတဲ့ ပုံကို ကြည့်နေတယ်", "Looking at the spot you pointed at") : L("Project ကို ဖတ်နေတယ်", "Reading the project"),
+    L("Script ကို ဖတ်နေတယ်", "Reading the script"), L("ဘာပြင်ရမလဲ စဉ်းစားနေတယ်", "Working out the changes"), L("စစ်နေတယ်", "Checking")];
+  let ti = 0; const tick = () => { if (ti < tSteps.length) { const li = document.createElement("li"); li.textContent = tSteps[ti++]; think.appendChild(li); } };
+  tick(); const tT = setInterval(tick, 2600);
   let res;
   try {
-    res = await api("/api/assist", { json: { message: text, history: E.chat.slice(-8), state: { segments: E.segs, regions: E.regs, options: E.opts, title: E.title, duration: E.total } } });
+    res = await api("/api/assist", { json: { message: text, history: E.chat.slice(-8), point, frame,
+      state: { segments: E.segs, regions: E.regs, options: E.opts, title: E.title, caption: E.caption, duration: E.total } } });
   } catch (e) {
-    typing.remove(); aiBubble("ai err", "⚠️ " + tr(e.message));
+    clearInterval(tT); typing.remove(); aiBubble("ai err", "⚠️ " + tr(e.message));
     E.aiBusy = false; $("#aiSend").disabled = false; return;
   }
+  clearInterval(tT); think.classList.add("done");
   typing.classList.remove("typing");
   const b = $(".b", typing);
   await typeInto(b, res.reply || (res.ops.length ? L("ပြင်ပေးလိုက်ပြီ ✨", "Done ✨") : L("နားမလည်ဘူး — နည်းနည်း ထပ်ရှင်းပြပေးပါ", "I didn't get that — could you say it another way?")));
@@ -799,16 +983,31 @@ async function aiAsk(text) {
   if (res.ops && res.ops.length) {
     const before = snap();
     E.undo.push(before); E.redo = []; updUndo();
+    // Before picture at the moment the change is about
+    const at = point ? point.t : (() => { const o = res.ops.find((x) => x.i !== undefined && E.segs[x.i] && !String(x.op).startsWith("blur")); return o ? E.segs[o.i].start + 0.15 : E.t; })();
+    pause(); await seekWait(at);
+    let beforePic = null; try { beforePic = renderFrame(curState()).toDataURL("image/jpeg", 0.8); } catch (e) { /* ignore */ }
     const list = document.createElement("ul"); list.className = "ai-changes"; typing.appendChild(list);
     for (const op of res.ops) { await applyOp(op, list); await sleep(260); }
     if (res.ops.some((o) => ["text", "insert", "delete", "time"].includes(o.op) || (o.op === "set" && o.key === "voice"))) E.voiceDirty = true;
     afterChange(true);
+    await seekWait(at);
+    let afterPic = null; try { afterPic = renderFrame(curState()).toDataURL("image/jpeg", 0.8); } catch (e) { /* ignore */ }
+    const sum = document.createElement("div"); sum.className = "ai-sum";
+    sum.innerHTML = `<span class="ai-applied">● ${L("ပြင်ပြီး", "Applied")}</span> <span class="small">${res.ops.length} ${L("ခု ပြောင်းထား", res.ops.length > 1 ? "changes" : "change")}</span>`;
+    typing.appendChild(sum);
+    if (beforePic && afterPic) {
+      const ba = document.createElement("div"); ba.className = "ai-ba";
+      ba.innerHTML = `<figure><img src="${beforePic}" alt=""><figcaption>${L("အရင်", "Before")}</figcaption></figure><span>›</span><figure><img src="${afterPic}" alt=""><figcaption>${L("အခု", "After")}</figcaption></figure>`;
+      typing.appendChild(ba);
+      $$("img", ba).forEach((im) => im.onclick = () => seek(at));
+    }
     const u = document.createElement("div"); u.className = "ai-acts";
-    u.innerHTML = `<button class="mini">↶ ${L("ပြန်ဖျက်", "Undo")}</button><button class="mini ok">▶ ${L("ကြည့်မယ်", "Play")}</button>`;
+    u.innerHTML = `<button class="mini">↺ Revert</button><button class="mini ok">▶ ${L("ကြည့်မယ်", "Play")}</button>`;
     typing.appendChild(u);
     const [ub, pb] = $$("button", u);
-    ub.onclick = () => { E.redo.push(snap()); restore(before); ub.disabled = true; ub.textContent = "✓ " + L("ပြန်ဖျက်ပြီး", "Undone"); typing.classList.add("undone"); };
-    pb.onclick = () => { const first = res.ops.find((o) => o.i !== undefined && o.op !== "delete" && !o.op.startsWith("blur")); seek(first && E.segs[first.i] ? E.segs[first.i].start : range()[0]); play(); };
+    ub.onclick = () => { E.redo.push(snap()); restore(before); ub.disabled = true; ub.textContent = "✓ " + L("မူလအတိုင်း ပြန်ထားပြီး", "Reverted"); typing.classList.add("undone"); };
+    pb.onclick = () => { if (point) { seek(Math.max(range()[0], point.t - 1)); return play(); } const first = res.ops.find((o) => o.i !== undefined && o.op !== "delete" && !o.op.startsWith("blur")); seek(first && E.segs[first.i] ? E.segs[first.i].start : range()[0]); play(); };
   }
   $("#aiMsgs").scrollTo({ top: $("#aiMsgs").scrollHeight, behavior: REDUCE.matches ? "auto" : "smooth" });
   E.aiBusy = false; $("#aiSend").disabled = false;
@@ -855,6 +1054,9 @@ async function applyOp(op, list) {
   } else if (op.op === "title") {
     const old = E.title; E.title = op.text; if (E.tab !== "text") setTab("text"); else renderPanel();
     li.innerHTML = `<b>Hook</b> <s>${esc(old)}</s> → <em>${esc(op.text)}</em>`; target = $("#edTitle")?.closest("label");
+  } else if (op.op === "caption") {
+    E.caption = op.text; E.showPost = true; if (E.tab !== "steps") setTab("steps"); else renderPanel();
+    li.innerHTML = `📝 ${L("Post စာ", "Post caption")} → <em>${esc(op.text.slice(0, 60))}</em>`; target = $("#stPost");
   } else if (op.op === "blur_add") {
     E.regs.push({ kind: "manual", x: op.x, y: op.y, w: op.w, h: op.h, start: op.start, end: op.end }); E.selReg = E.regs.length - 1;
     li.innerHTML = `🌫️ ${L("Blur box အသစ်", "New blur box")}`; if (E.tab !== "blur") setTab("blur"); else renderPanel(); target = $(`.bl-row[data-sel="${E.selReg}"]`);

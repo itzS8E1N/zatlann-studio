@@ -1,4 +1,6 @@
 """Video editor: what can be edited, saving edits, and the AI editing assistant."""
+import base64
+import binascii
 import json
 import re
 
@@ -108,6 +110,12 @@ def save(job, data):
             r["regions"] = clean_regions(data["regions"])
         if "title" in data:
             script["title_my"] = str(data["title"] or "")[:200]
+        if "caption" in data:
+            script["caption"] = str(data["caption"] or "")[:2200]
+        if "thumb" in data:
+            u = str(data["thumb"] or "")
+            if u == "" or (u.startswith("/files/") and ".." not in u):
+                r["post_thumb"] = u
         for k, v in (data.get("options") or {}).items():
             try:
                 v = clean_value(k, v)
@@ -128,7 +136,8 @@ def _state_text(state):
     regs = [{"i": i, **{k: round(g[k], 3) for k in ("x", "y", "w", "h", "start", "end") if k in g}}
             for i, g in enumerate(state.get("regions", []))]
     opts = {k: state.get("options", {}).get(k) for k in schema()}
-    return json.dumps({"duration": state.get("duration"), "title": state.get("title", ""), "settings": opts,
+    return json.dumps({"duration": state.get("duration"), "title": state.get("title", ""),
+                       "post_caption": state.get("caption", ""), "settings": opts,
                        "lines": segs, "blur_boxes": regs}, ensure_ascii=False)
 
 
@@ -161,6 +170,8 @@ def validate_ops(ops, n_lines, n_regions):
                              "start": a, "end": max(a + 0.3, _num(op.get("end", a + 2))), "text": str(op["text"]).strip()[:400]})
             elif t == "title":
                 good.append({"op": "title", "text": str(op.get("text", ""))[:200]})
+            elif t == "caption" and str(op.get("text", "")).strip():
+                good.append({"op": "caption", "text": str(op["text"]).strip()[:2200]})
             elif t == "blur_add":
                 g = clean_regions([op])
                 if g:
@@ -188,16 +199,55 @@ def _mock_assist(message, state):
         ops.append({"op": "set", "key": "music_volume", "value": 0.2})
     if any(w in m for w in ("rewrite", "ပြန်ရေး")) and state.get("segments"):
         ops.append({"op": "text", "i": 0, "text": state["segments"][0]["text"] + " 🔥"})
+    if "caption" in m or "hashtag" in m:
+        ops.append({"op": "caption", "text": "ဒီဇာတ်ကား အဆုံးကို မြင်ရင် အံ့သြသွားမယ် 😱 #movierecap #ရုပ်ရှင် #fyp #myanmar #viral"})
     if any(w in m for w in ("logo",)):
         ops.append({"op": "set", "key": "logo_pos", "value": "tl"})
     reply = "ပြင်ပေးလိုက်ပြီ ✨" if ops else "ဘာကို ပြင်ချင်လဲ နည်းနည်း ထပ်ပြောပြပေးပါ"
     return {"reply": reply, "ops": ops}
 
 
-def assist(message, state, history=None):
+def _point_text(point):
+    """Where the user clicked on the preview, in words the AI can use."""
+    if not isinstance(point, dict):
+        return ""
+    try:
+        t, x, y = float(point.get("t", 0)), float(point.get("x", 0)), float(point.get("y", 0))
+    except (TypeError, ValueError):
+        return ""
+    out = [f"The user CLICKED ON THE PREVIEW at {t:.1f}s, at x={x:.2f}, y={y:.2f} of the 9:16 output frame"
+           " (0,0 = top-left). \"this / here / it / ဒါ / ဒီနေရာ\" means that spot."]
+    src = point.get("src")
+    if isinstance(src, dict):
+        try:
+            out.append(f"In SOURCE video coordinates (used by blur boxes) that is x={float(src['x']):.3f}, y={float(src['y']):.3f}.")
+        except (KeyError, TypeError, ValueError):
+            pass
+    target = str(point.get("target") or "")[:200]
+    if target:
+        out.append(f"Under the click: {target}.")
+    out.append("A picture of that frame is attached when available; the red ring marks the click.")
+    return "\n".join(out)
+
+
+def _frame_bytes(frame):
+    if not isinstance(frame, str) or not frame.startswith("data:image/jpeg;base64,"):
+        return None
+    try:
+        raw = base64.b64decode(frame.split(",", 1)[1], validate=True)
+    except (ValueError, binascii.Error):
+        return None
+    return raw if len(raw) <= 900_000 else None
+
+
+def assist(message, state, history=None, point=None, frame=None):
     hist = "\n".join(f"{'User' if h.get('role') == 'user' else 'Assistant'}: {h.get('text', '')}" for h in (history or [])[-8:]) or "(none)"
+    pt = _point_text(point)
     prompt = prompts.EDIT_ASSIST.format(state=_state_text(state), keys=_keys_text(), history=hist,
-                                        message=message, style=prompts.BURMESE_STYLE)
-    res = llm.ask(prompt, mock=_mock_assist(message, state), temperature=0.4) or {}
+                                        message=(pt + "\n\n" + message) if pt else message,
+                                        style=prompts.BURMESE_STYLE)
+    pic = _frame_bytes(frame) if pt else None
+    media = [(pic, "image/jpeg")] if pic else None
+    res = llm.ask(prompt, media=media, mock=_mock_assist(message, state), temperature=0.4) or {}
     ops = validate_ops(res.get("ops"), len(state.get("segments", [])), len(state.get("regions", [])))
     return {"reply": str(res.get("reply") or "")[:600], "ops": ops}

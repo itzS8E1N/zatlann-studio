@@ -9,13 +9,32 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 
 from . import auth, config, editor, jobs, settings, vids
 from .pipeline import media, movie, recap, story, thumb
-from .providers import claude, gemini, tts, whisper
+from .providers import claude, claude_cli, gemini, llm, tts, whisper
 
 app = FastAPI(title="ZatLann Studio")
 
 
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
+
+
+def _local_ok(request):
+    """Local mode has no password, so only this computer's browser may use it: block other Host names
+    (DNS rebinding) and requests sent from other websites (Origin)."""
+    host = (request.headers.get("host") or "").rsplit(":", 1)[0].lower()
+    if host not in LOCAL_HOSTS:
+        return False
+    origin = request.headers.get("origin")
+    if origin and origin != "null":
+        o = re.sub(r"^https?://", "", origin.lower()).rsplit(":", 1)[0]
+        if o not in LOCAL_HOSTS and not origin.startswith("chrome-extension://"):
+            return False
+    return True
+
+
 @app.middleware("http")
 async def guard(request: Request, call_next):
+    if config.LOCAL_MODE and not _local_ok(request):
+        return JSONResponse({"detail": "this computer only"}, status_code=403)
     if not auth.allowed(request):
         if request.url.path.startswith(("/api/", "/files/", "/assets/")):
             return JSONResponse({"detail": "login လိုတယ်"}, status_code=401)
@@ -149,6 +168,7 @@ def logo():
 def get_config():
     return {"voices": tts.public_list(), "presets": list(story.prompts.STORY_PRESETS.keys()),
             "gemini": gemini.available(), "gemini_keys": len(config.GEMINI_API_KEYS), "claude": claude.available(),
+            "claude_code": claude_cli.available(), "local": config.LOCAL_MODE,
             "text_provider": config.TEXT_PROVIDER, "mock": config.MOCK_MODE,
             "models": {"text": config.GEMINI_TEXT_MODEL, "image": config.GEMINI_IMAGE_MODEL,
                        "tts": config.GEMINI_TTS_MODEL, "video": config.GEMINI_VIDEO_MODEL},
@@ -174,16 +194,21 @@ def save_settings(data: dict = Body(...)):
 
 @app.post("/api/ai/test")
 def ai_test(data: dict = Body(default={})):
-    """Say hello through one provider so the user knows the key works."""
+    """Say hello through one provider so the user knows it works."""
     who = data.get("provider", "claude")
+    q = 'Reply with JSON {"ok": true, "my": "<one short friendly Burmese greeting>"}'
     try:
-        if who == "claude":
+        if who == "claude_code":
+            if not claude_cli.available():
+                raise HTTPException(400, "Claude Code မတွေ့ပါ — Mac မှာ Claude Code ထည့်ပြီး sign in လုပ်ပါ")
+            r = claude_cli.generate_text(q, as_json=True, timeout=180)
+        elif who == "claude":
             if not claude.available():
                 raise HTTPException(400, "Claude API key မထည့်ရသေးပါ")
-            r = claude.generate_text('Reply with JSON {"ok": true, "my": "<one short friendly Burmese greeting>"}', as_json=True, temperature=0.5)
+            r = claude.generate_text(q, as_json=True, temperature=0.5)
         else:
-            r = gemini.generate_text('Reply with JSON {"ok": true, "my": "<one short friendly Burmese greeting>"}', as_json=True, temperature=0.5)
-    except (gemini.GeminiError, claude.ClaudeError) as e:
+            r = gemini.generate_text(q, as_json=True, temperature=0.5)
+    except llm.ERRORS as e:
         raise HTTPException(400, str(e))
     return {"ok": True, "reply": (r or {}).get("my", "")}
 
@@ -476,8 +501,9 @@ def assist(data: dict = Body(...)):
     if not msg:
         raise HTTPException(400, "စာ ရေးပါ")
     try:
-        return editor.assist(msg[:1500], data.get("state") or {}, data.get("history") or [])
-    except (gemini.GeminiError, claude.ClaudeError) as e:
+        return editor.assist(msg[:1500], data.get("state") or {}, data.get("history") or [],
+                             point=data.get("point"), frame=data.get("frame"))
+    except llm.ERRORS as e:
         raise HTTPException(503, str(e))
 
 
