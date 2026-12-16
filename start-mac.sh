@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# ZatLann Studio on your own Mac — no server, no password, AI through your Claude subscription (Claude Code).
+# ZatLann Studio on your own Mac — no server bill, no password, AI through your Claude subscription (Claude Code).
 #
-# First time (Terminal):
+# Run once in Terminal:
 #   curl -fsSL https://raw.githubusercontent.com/itzS8E1N/zatlann-studio/main/start-mac.sh | bash
-# Every time after that: double-click "ZatLann Studio.command" in your ZatLann folder (or run this script again).
+# It sets everything up and makes the app "ZatLann Studio" (in ~/Applications, opens from Launchpad / Spotlight).
+# After that just open the app. Run this script again only to rebuild the app.
 set -euo pipefail
 
 DIR="${ZATLANN_DIR:-$HOME/ZatLann}"
@@ -54,30 +55,29 @@ if [ ! -f "$STAMP" ]; then
 fi
 .venv/bin/pip install -q -U yt-dlp >/dev/null 2>&1 || true    # TikTok/YouTube change often
 
-# ------------------------------------------------------------- double-click starter
-LAUNCHER="$DIR/ZatLann Studio.command"
-if [ ! -f "$LAUNCHER" ]; then
-  printf '#!/bin/bash\nexec bash "%s/start-mac.sh"\n' "$DIR" > "$LAUNCHER"; chmod +x "$LAUNCHER"
-fi
-
 # ------------------------------------------------------------- Claude Code (the AI writer, uses your subscription)
 CLAUDE_BIN="$(command -v claude || true)"
 [ -n "$CLAUDE_BIN" ] || for c in "$HOME/.local/bin/claude" "$HOME/.claude/local/claude" /opt/homebrew/bin/claude; do [ -x "$c" ] && CLAUDE_BIN="$c" && break; done
 if [ -z "$CLAUDE_BIN" ]; then
   warn "Claude Code isn't installed. Install it in a new Terminal window, then run 'claude' once to sign in:"
   echo "      curl -fsSL https://claude.ai/install.sh | bash"
-  echo "   The website still opens; AI writing needs Claude Code (or a Gemini key in Settings)."
+  echo "   The app still opens; AI writing needs Claude Code (or a Gemini key in Settings)."
 else
   ok "Claude Code found — AI writing uses your Claude subscription"
   export PATH="$(dirname "$CLAUDE_BIN"):$PATH"
 fi
 
-# ------------------------------------------------------------- run (this Mac only)
-if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
-  ok "Already running → http://localhost:$PORT"; open "http://localhost:$PORT"; exit 0
+# ------------------------------------------------------------- the Mac app
+rm -f "$DIR/ZatLann Studio.command"      # older starter, replaced by the app
+info "Building the ZatLann Studio app"
+if bash "$DIR/mac/build-app.sh"; then
+  ok "ZatLann Studio is in your Applications folder (~/Applications). Opening it now…"
+  echo "   Tip: right-click its Dock icon → Options → Keep in Dock"
+  open "$HOME/Applications/ZatLann Studio.app"
+  exit 0
 fi
-export LOCAL_MODE=1 APP_PASSWORD="" COOKIE_SECURE=0 DATA_DIR="$DIR/data" WHISPER_THREADS="$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 4)"
-unset ANTHROPIC_API_KEY
-ok "Starting → http://localhost:$PORT   (keep this window open; close it to stop)"
-( sleep 3; open "http://localhost:$PORT" ) &
-exec .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port "$PORT"
+
+# ------------------------------------------------------------- fallback: run in this Terminal window
+warn "Couldn't build the app — running in this Terminal window instead (close it to stop)"
+( for i in $(seq 1 60); do sleep 1; curl -fs "http://localhost:$PORT/health" >/dev/null 2>&1 && { open "http://localhost:$PORT"; break; }; done ) &
+ZATLANN_PORT="$PORT" exec bash "$DIR/mac/server.sh"

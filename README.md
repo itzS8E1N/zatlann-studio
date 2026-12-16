@@ -39,17 +39,18 @@ Google Vids မှာ API မရှိလို့ **ZatLann Vids** Chrome exten
 - ဖုန်းမှာ: scene တိုင်းက **📋 Vids prompt** ကို copy → Google Vids → AI video → Create ထဲ paste → clip ကို **⬆️ Flow clip** နဲ့ ပြန်တင်။
 - Google က Vids page ကို ပြောင်းရင် extension ကို update လုပ်ရမယ် (error စာ scene ပေါ်မှာ ပြမယ်)။
 
-## ကိုယ့် Mac ပေါ်မှာ သုံးနည်း (အကြံပြု — server မလို၊ API ပိုက်ဆံ မကုန်)
+## ကိုယ့် Mac ပေါ်မှာ သုံးနည်း (အကြံပြု — server ပိုက်ဆံ မကုန်၊ API ပိုက်ဆံ မကုန်)
 
-Terminal မှာ တစ်ကြောင်းတည်း:
+Terminal မှာ တစ်ခါပဲ run ပါ:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/itzS8E1N/zatlann-studio/main/start-mac.sh | bash
 ```
-- ပထမဆုံးအကြိမ်မှာ Homebrew၊ ffmpeg၊ Python နဲ့ package တွေကို ထည့်ပါတယ် (၅–၁၀ မိနစ်)။ ပြီးရင် browser မှာ `http://localhost:8765` ပွင့်လာပါမယ်။
-- နောက်တစ်ခါ ဖွင့်ချင်ရင် `~/ZatLann/ZatLann Studio.command` ကို double-click လုပ်ပါ (code အသစ်ကိုလည်း update လုပ်ပေးပါတယ်)။
-- **AI စာရေးတာ = Claude Code** (သင့် Claude subscription နဲ့ ရေးတာမို့ API ပိုက်ဆံ မကုန်ပါ)။ မထည့်ရသေးရင် `curl -fsSL https://claude.ai/install.sh | bash` ပြီးရင် `claude` ကို တစ်ခါ ဖွင့်ပြီး sign in ဝင်ပါ။
-- နားထောင်တာ = Whisper (Mac ပေါ်မှာ အခမဲ့)။ အသံ = Edge အသံ (အခမဲ့) သို့ ကိုယ့်အသံ။
-- ဒီကွန်ပျူတာကနေပဲ ဖွင့်လို့ရပါတယ် (password မလို၊ အင်တာနက်ကနေ ဝင်လို့ မရ)။ Terminal window ကို ပိတ်ရင် ရပ်သွားပါမယ်။
+- Homebrew၊ ffmpeg၊ Python နဲ့ package တွေကို ထည့်ပြီး **"ZatLann Studio" app** ကို `~/Applications` ထဲမှာ ဆောက်ပေးပါတယ် (ပထမဆုံးအကြိမ် ၅–၁၀ မိနစ်)။
+- နောက်ပိုင်း Launchpad / Spotlight ကနေ **ZatLann Studio** ကို ဖွင့်ရုံပါပဲ။ App က server ကို အလိုလို စပြီး ပိတ်ရင် အလိုလို ရပ်ပါတယ်။ ဖွင့်တိုင်း code အသစ်ကို update လုပ်ပါတယ်။
+- Dock မှာ ထားချင်ရင် icon ကို right-click → Options → Keep in Dock။
+- **AI စာရေးတာ = Claude Code** (Claude subscription နဲ့)။ မထည့်ရသေးရင် `curl -fsSL https://claude.ai/install.sh | bash` ပြီးရင် `claude` ကို တစ်ခါ ဖွင့်ပြီး sign in ဝင်ပါ။
+- Download လုပ်တဲ့ video တွေ `~/Downloads` ထဲ ရောက်ပါမယ်။ Log: View → Show Log (⌥⌘L)။
+- Video ထုတ်နေတုန်း app ကို ပိတ်ရင် သတိပေးပါမယ်။
 
 ## Server မှာ တင်နည်း (Hetzner)
 
