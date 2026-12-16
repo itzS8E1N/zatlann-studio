@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .. import config, prompts, settings
 from ..providers import llm, tts, whisper
-from . import fetch, media
+from . import edl, fetch, media
 
 STAGES = ["download", "transcribe", "check", "script", "voice", "detect_text", "render"]
 
@@ -267,18 +267,29 @@ def st_render(job):
     top = [{"start": 0, "end": float(o.get("hook_seconds", 3.0)), "text": r["script"].get("title_my", "")}] if o.get("hook_title") else []
     ass = media.write_ass(subs, job.dir / "subs.ass", font_size=int(o.get("font_size", 62)), margin_v=margin_v, top_texts=top,
                           style=o.get("sub_style", "classic"), animate=o.get("sub_animate", True),
-                          color=o.get("sub_color"), top_color=o.get("hook_color"))
+                          color=o.get("sub_color"), top_color=o.get("hook_color"),
+                          template=o.get("sub_template") or None, overlays=r.get("overlays"))
     st = settings.load()
     st.update({k: o[k] for k in ("logo_pos", "logo_width", "logo_opacity") if o.get(k) not in (None, "")})
     logo = settings.logo_path() if o.get("logo", True) else None
     music = settings.music_path(o.get("music")) if o.get("music") else None
     out = job.dir / "final.mp4"
     nar = job.dir / "voice" / "narration.wav"
-    media.render(_src(job), out, regions=r.get("regions") if o.get("blur_text", True) or o.get("blur_bottom") else [],
+    src, regs = _src(job), r.get("regions") if o.get("blur_text", True) or o.get("blur_bottom") else []
+    total, share = r.get("total"), 0.0
+    clips = r.get("clips")
+    if clips and not edl.is_plain(clips, p["duration"]):
+        job.log(f"✂️ Clip {len(clips)} ခု ဖြတ်ပြီး ဆက်နေတယ် (speed / zoom / transition)...")
+        share = 40.0
+        base = job.dir / "base.mp4"
+        edl.build_base(job, clips, base, regions=regs, progress=lambda pct: job.progress(pct * share / 100))
+        src, regs = base, []
+        total = max(media.duration(base), media.duration(nar) if nar.exists() else 0)
+    media.render(src, out, regions=regs,
                  ass=ass, narration=nar if nar.exists() else None,
                  orig_volume=float(o.get("orig_volume", 0.3)), logo=logo, logo_opts=st,
-                 music=music, music_volume=float(o.get("music_volume", 0.08)), total=r.get("total"),
-                 duck=o.get("duck", True), progress=lambda pct: job.progress(pct * 0.95))
+                 music=music, music_volume=float(o.get("music_volume", 0.08)), total=total,
+                 duck=o.get("duck", True), progress=lambda pct: job.progress(share + pct * (95 - share) / 100))
     t0, t1 = float(o.get("trim_start") or 0), float(o.get("trim_end") or 0)
     if t0 > 0.05 or t1 > 0:
         job.log("✂️ အစ/အဆုံး ဖြတ်နေတယ်...")

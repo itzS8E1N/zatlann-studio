@@ -1,6 +1,6 @@
 // Minimal service worker: makes the site installable and keeps the app shell for flaky connections.
 // API calls and videos always go to the network.
-const SHELL = "zatlann-shell-v5";
+const SHELL = "zatlann-shell-v6";
 const FILES = ["/", "/static/style.css", "/static/app.js", "/static/editor.js", "/static/editor.css", "/static/NotoSansMyanmar-Regular.ttf"];
 
 self.addEventListener("install", (e) => {

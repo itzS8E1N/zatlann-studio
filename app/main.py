@@ -441,6 +441,30 @@ def recap_revoice(jid: str, data: dict = Body(default={})):
     return {"ok": True}
 
 
+@app.get("/api/recap/{jid}/sources")
+def recap_sources(jid: str):
+    """Footage the editor can use for clips: this video, and the whole movie for movie-recap parts."""
+    from .pipeline import edl
+    info = edl.sources_info(_job(jid))
+    for v in info.values():
+        if v.get("duration"):
+            v["strip"] = {"interval": edl.strip_interval(v["duration"]), "n": edl.STRIP_N, "w": edl.STRIP_W, "h": edl.STRIP_H}
+    return info
+
+
+@app.get("/api/recap/{jid}/strip/{src}/{tile}.jpg")
+def recap_strip(jid: str, src: str, tile: int):
+    """Small frames for the editor's video track."""
+    from .pipeline import edl
+    if src not in ("self", "movie") or not 0 <= tile < 2000:
+        raise HTTPException(404)
+    try:
+        path = edl.strip(_job(jid), src, tile)
+    except (FileNotFoundError, RuntimeError):
+        raise HTTPException(404)
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+
 @app.post("/api/recap/{jid}/record")
 async def recap_record(jid: str, text: str = Form(...), file: UploadFile = File(...)):
     """Save the creator's own recording of one line; it replaces the AI voice for that line."""

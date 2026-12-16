@@ -167,7 +167,7 @@ def hex_to_ass(hx, alpha="00"):
 
 
 def write_ass(lines, path: Path, font_size=62, margin_v=300, top_texts=None, style="classic", animate=True,
-              color=None, top_color=None):
+              color=None, top_color=None, template=None, overlays=None):
     """lines: [{start, end, text, color?}] bottom subtitles. top_texts: [{start,end,text}] big screen text (hook).
     Margins keep text out of TikTok's buttons (right side) and caption area (bottom)."""
     fg, ol, back, border, outline, shadow = SUB_STYLES.get(style, SUB_STYLES["classic"])
@@ -189,18 +189,147 @@ Style: Top,{config.FONT_NAME},{int(font_size * 1.15)},{top_fg},&H000000FF,&H0010
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     rows = []
+    tpl = template or ("pop" if animate else "none")
+    base_hex = color or {"yellow": "#FFE600"}.get(style, "#FFFFFF")
+    hl = _inline_col("#FFFFFF" if base_hex.upper() in ("#FFE600", "#FFD43B", "#FFE500") else "#FFD43B")
     for ln in lines:
         txt = _wrap(str(ln["text"]).replace("{", "(").replace("}", ")"))
-        if txt:
-            pre = (POP if animate else "") + (r"{\1c%s&}" % ln["color"] if ln.get("color") else "")
-            rows.append(f"Dialogue: 0,{_ts(ln['start'])},{_ts(ln['end'])},Sub,,0,0,0,,{pre}{_latin_small(txt, font_size)}")
+        if not txt:
+            continue
+        own = r"{\1c%s&}" % ln["color"] if ln.get("color") else ""
+        if tpl in ("karaoke", "words", "bounce"):
+            rows += _template_rows(tpl, txt, ln["start"], ln["end"], font_size, own, hl, _inline_col(base_hex))
+            continue
+        pre = (POP if tpl == "pop" else "") + own
+        rows.append(f"Dialogue: 0,{_ts(ln['start'])},{_ts(ln['end'])},Sub,,0,0,0,,{pre}{_latin_small(txt, font_size)}")
     for ln in top_texts or []:
         txt = _wrap(str(ln["text"]).replace("{", "(").replace("}", ")"), 26)
         if txt:
             pre = POP_BIG if animate else ""
             rows.append(f"Dialogue: 1,{_ts(ln['start'])},{_ts(ln['end'])},Top,,0,0,0,,{pre}{_latin_small(txt, int(font_size * 1.15))}")
+    for ov in overlays or []:
+        row = _overlay_row(ov)
+        if row:
+            rows.append(row)
     path.write_text(hdr + "\n".join(rows) + "\n", encoding="utf-8")
     return path
+
+
+# ---------------- caption templates ----------------
+# Burmese has few spaces: break before a consonant that starts a new syllable (not stacked, not killed by asat).
+_SYL = re.compile(r"(?<!\u1039)(?=[\u1000-\u1021\u1023-\u102A\u103F\u104C-\u104F](?![\u102B-\u1038\u103B-\u103E]*[\u103A\u1039]))|(?<=\s)")
+
+
+def _inline_col(hx):
+    hx = str(hx or "#FFFFFF").lstrip("#")
+    return f"&H{hx[4:6]}{hx[2:4]}{hx[0:2]}&".upper() if re.fullmatch(r"[0-9a-fA-F]{6}", hx) else "&HFFFFFF&"
+
+
+def _chunks(txt, target=4):
+    """Split a (wrapped) caption into small pieces for word-by-word effects. Keeps \\N line breaks."""
+    out = []
+    for li, line in enumerate(txt.split("\\N")):
+        words = [w for w in line.split(" ") if w]
+        pieces = []
+        for w in words:
+            syl = [x for x in _SYL.split(w) if x]
+            if len(syl) <= target + 1:
+                pieces.append(w)
+            else:
+                pieces += ["".join(syl[i:i + target]) for i in range(0, len(syl), target)]
+        for pi, pc in enumerate(pieces):
+            sep = "" if pi == 0 else (" " if pc in words else "")
+            out.append(("\\N" if li and pi == 0 else "") + sep + pc)
+    return out or [txt]
+
+
+def _template_rows(tpl, txt, start, end, size, own, hl, base):
+    pcs = _chunks(txt)
+    weights = [max(1, len(p.replace("\\N", "").strip())) for p in pcs]
+    tot, dur = sum(weights), max(0.2, end - start)
+    if tpl == "karaoke":   # one event, the colour sweeps word by word
+        body = "".join(r"{\kf%d}%s" % (max(1, round(w / tot * dur * 100)), _latin_small(p, size)) for p, w in zip(pcs, weights))
+        return [f"Dialogue: 0,{_ts(start)},{_ts(end)},Sub,,0,0,0,,{{\\fad(80,60)\\1c{hl}\\2c{base}}}{own}{body}"]
+    rows, t = [], start
+    for k, w in enumerate(weights):
+        t1 = end if k == len(weights) - 1 else t + w / tot * dur
+        parts = []
+        for j, p in enumerate(pcs):
+            piece = _latin_small(p, size)
+            if tpl == "words":    # words appear one by one; later ones keep their place but are invisible
+                parts.append(piece if j <= k else r"{\alpha&HFF&}" + piece + r"{\alpha&H00&}")
+            else:                 # bounce: the word being said is highlighted and pops
+                parts.append(r"{\1c%s\fscx112\fscy112}%s{\1c%s\fscx100\fscy100}" % (hl, piece, base) if j == k else piece)
+        pre = (r"{\fad(70,0)}" if k == 0 else "") + own
+        rows.append(f"Dialogue: 0,{_ts(t)},{_ts(t1)},Sub,,0,0,0,,{pre}{''.join(parts)}")
+        t = t1
+    return rows
+
+
+# ---------------- overlays: text and shapes drawn on top ----------------
+OVERLAY_KINDS = ["text", "circle", "arrow", "box", "highlight"]
+OVERLAY_ANIMS = ["pop", "fade", "slide", "pulse", "none"]
+
+
+def _ellipse(rx, ry):
+    k = 0.5523
+    pts = [(0, -ry), (k * rx, -ry, rx, -k * ry, rx, 0), (rx, k * ry, k * rx, ry, 0, ry),
+           (-k * rx, ry, -rx, k * ry, -rx, 0), (-rx, -k * ry, -k * rx, -ry, 0, -ry)]
+    f = lambda v: str(round(v))
+    d = f"m {f(pts[0][0] + rx)} {f(pts[0][1] + ry)}"
+    for c in pts[1:]:
+        d += " b " + " ".join(f(c[i] + (rx if i % 2 == 0 else ry)) for i in range(6))
+    return d
+
+
+def _overlay_row(ov):
+    try:
+        kind = ov["kind"]
+        x, y = float(ov["x"]) * W, float(ov["y"]) * H
+        a, b = float(ov["start"]), float(ov["end"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if kind not in OVERLAY_KINDS or b <= a:
+        return None
+    col = _inline_col(ov.get("color") or ("#FFD43B" if kind != "text" else "#FFFFFF"))
+    anim = ov.get("anim") if ov.get("anim") in OVERLAY_ANIMS else "pop"
+    rot = float(ov.get("rot") or 0)
+    w = max(0.03, min(1.0, float(ov.get("w") or 0.3))) * W
+    h = max(0.02, min(1.0, float(ov.get("h") or 0.12))) * H
+    pos = r"\move(%d,%d,%d,%d,0,260)" % (x, y + 120, x, y) if anim == "slide" else r"\pos(%d,%d)" % (x, y)
+    fx = {"pop": r"\fscx55\fscy55\t(0,150,\fscx112\fscy112)\t(150,260,\fscx100\fscy100)",
+          "fade": r"\fad(220,160)", "slide": r"\fad(160,140)", "none": ""}.get(anim, "")
+    if anim == "pulse":
+        beats = []
+        for i in range(min(12, int((b - a) / 0.8))):
+            t0 = i * 800
+            beats.append(r"\t(%d,%d,\fscx110\fscy110)\t(%d,%d,\fscx100\fscy100)" % (t0, t0 + 400, t0 + 400, t0 + 800))
+        fx = "".join(beats)
+    head = r"{\an5%s%s\frz%.1f" % (pos, fx, -rot)
+    if kind == "text":
+        txt = str(ov.get("text") or "").replace("{", "(").replace("}", ")").replace("\n", "\\N")[:200]
+        if not txt.strip():
+            return None
+        size = int(max(30, min(200, float(ov.get("size") or 80))))
+        box = r"\3c&H000000&\bord7\shad3\4c&H000000&" if not ov.get("boxed") else r"\3c&H000000&\4c&H000000&\bord14\shad0\xbord16\ybord10"
+        return f"Dialogue: 3,{_ts(a)},{_ts(b)},Sub,,0,0,0,,{head}\\fs{size}\\1c{col}{box}}}{_latin_small(txt, size)}"
+    th = max(6, int(float(ov.get("thick") or 12)))
+    if kind == "circle":
+        draw = _ellipse(w / 2, h / 2)
+        style = r"\1a&HFF&\3c%s\bord%d\shad0" % (col, th)
+    elif kind == "box":
+        draw = f"m 0 0 l {round(w)} 0 {round(w)} {round(h)} 0 {round(h)}"
+        style = r"\1a&HFF&\3c%s\bord%d\shad0" % (col, th)
+    elif kind == "highlight":
+        draw = f"m 0 0 l {round(w)} 0 {round(w)} {round(h)} 0 {round(h)}"
+        style = r"\1c%s\1a&H90&\bord0\shad0" % col
+    else:  # arrow pointing right, rotate with rot
+        L, sh, hw = round(w), max(8, th), max(22, th * 3)
+        hd = min(L * 0.45, hw * 1.4)
+        pts = [(0, -sh / 2), (L - hd, -sh / 2), (L - hd, -hw), (L, 0), (L - hd, hw), (L - hd, sh / 2), (0, sh / 2)]
+        draw = "m " + " l ".join(f"{round(px)} {round(py + hw)}" for px, py in pts)
+        style = r"\1c%s\3c&H000000&\bord4\shad2" % col
+    return f"Dialogue: 2,{_ts(a)},{_ts(b)},Sub,,0,0,0,,{head}{style}\\p1}}{draw}{{\\p0}}"
 
 
 def _latin_small(txt, size):

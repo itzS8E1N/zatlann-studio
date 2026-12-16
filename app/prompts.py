@@ -133,13 +133,19 @@ Other operations:
 - {{"op":"blur_add","x":0-1,"y":0-1,"w":0-1,"h":0-1,"start":<sec>,"end":<sec>}}  (box in the SOURCE video frame, 0-1 of width/height)
 - {{"op":"blur_set","i":<index>, any of x,y,w,h,start,end}}
 - {{"op":"blur_delete","i":<index>}}
+- {{"op":"overlay_add","kind":"text|arrow|circle|box|highlight","start":<sec>,"end":<sec>,"x":0-1,"y":0-1,"w":0-1,"h":0-1,"rot":<deg, arrows point right at 0>,"color":"#RRGGBB","anim":"pop|fade|slide|pulse|none","text":"<for text>","size":<30-200, for text>}}
+  (x,y = CENTRE in the 9:16 OUTPUT frame. To point an arrow AT a spot, put the arrow's centre a little away from it and rotate it towards the spot.)
+- {{"op":"overlay_set","i":<overlay index>, any of the fields above}}   {{"op":"overlay_delete","i":<index>}}
+- {{"op":"clip_set","i":<clip index>, any of "speed":0.25-4, "zoom":"none|in|out|left|right", "trans":"cut|fade|flash|punch|blur", "vol":0-2}}
+  (clips are the pieces of footage in order; times in "clips" are their start/end on the edited video)
 
 Rules:
 - Do exactly what was asked, nothing else. Keep other lines and settings unchanged.
 - "bigger/smaller" for subtitles means font_size ±12 to ±20. "higher/lower" subtitles means sub_margin (bigger number = higher on screen).
 - When rewriting lines, keep each line short (fits a subtitle, about the same length as now) and its meaning; {style}
 - Line indexes are the "i" values in the project. Times are seconds in the video.
-- If the user clicked on the preview, "this/here/ဒါ/ဒီနေရာ" means the thing under the click: a caption line → change that line or caption settings;
+- Caption animation (sub_template): karaoke = colour sweeps word by word, words = words appear one by one, bounce = spoken word highlighted, pop, none.
+- If the user clicked on the preview, "this/here/ဒါ/ဒီနေရာ" means the thing under the click (for "circle/arrow this" use the click point): a caption line → change that line or caption settings;
   a spot with original on-screen text → add or move a blur box there (SOURCE coordinates, a box around the click, from that time);
   the logo → logo settings.
 - If the request is unclear or impossible, return no ops and ask one short question in "reply".

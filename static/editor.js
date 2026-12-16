@@ -5,7 +5,7 @@
 const OUT_W = 1080, OUT_H = 1920;
 const DEF = { subtitles: true, font_size: 62, sub_style: "classic", sub_color: "", sub_animate: true, sub_margin: "auto",
   hook_title: false, hook_color: "", hook_seconds: 3, blur_text: true, voice: "nilar", orig_volume: 0.3, music: "",
-  music_volume: 0.08, duck: true, logo: true, logo_pos: "tr", logo_width: 220, logo_opacity: 0.92, trim_start: 0, trim_end: 0 };
+  music_volume: 0.08, duck: true, logo: true, logo_pos: "tr", logo_width: 220, logo_opacity: 0.92, trim_start: 0, trim_end: 0, sub_template: "" };
 const COLORS = ["", "#FFFFFF", "#FFE600", "#FFB020", "#4DE1FF", "#7CFF9B", "#FF8FD8", "#FF5A5A"];
 const fmt = (t) => { t = Math.max(0, t || 0); const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s.toFixed(1).padStart(4, "0")}`; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -16,7 +16,8 @@ const E = { open: false };   // editor state
 // ---------------------------------------------------------------- open / close
 async function openEditor(jobId) {
   let s, meta;
-  try { [s, meta] = await Promise.all([api("/api/jobs/" + jobId), api("/api/editor/meta")]); }
+  let srcs;
+  try { [s, meta, srcs] = await Promise.all([api("/api/jobs/" + jobId), api("/api/editor/meta"), api(`/api/recap/${jobId}/sources`).catch(() => ({}))]); }
   catch (e) { return toast(e.message, true); }
   const r = s.result || {};
   if (!r.probe || !r.source_video) return toast(L("ဒီ video ကို ပြင်လို့ မရသေးပါ", "This video can't be edited yet"), true);
@@ -30,7 +31,10 @@ async function openEditor(jobId) {
     t: 0, playing: false, tab: "text", selSeg: -1, selReg: -1, undo: [], redo: [], chat: [], saved: true, mode: "live",
     final: r.final, finalStale: !!r.final_stale, busy: false, rec: new Set(r.rec_texts || []),
     caption: (r.script || {}).caption || "", thumbUrl: r.post_thumb || "", point: null, pointMode: false, sure: null,
+    srcs: srcs || {}, clips: JSON.parse(JSON.stringify(r.clips && r.clips.length ? r.clips : [newClip("self", 0, r.probe.duration)])),
+    ovs: JSON.parse(JSON.stringify(r.overlays || [])), selClip: -1, selOv: -1, pps: 0, curSrc: null, curClip: -1, peaks: null,
   });
+  recalcTotal();
   if (E.opts.sub_margin === undefined || E.opts.sub_margin === null) E.opts.sub_margin = "auto";
   build();
   document.documentElement.classList.add("ed-on");
@@ -64,9 +68,20 @@ const SVG = {
   logo: '<svg viewBox="0 0 24 24"><path d="M4 12.5V5.5A1.5 1.5 0 0 1 5.5 4h7l7.5 7.5-8.5 8.5z"/><circle cx="8.5" cy="8.5" r="1.4"/></svg>',
   trim: '<svg viewBox="0 0 24 24"><circle cx="6.5" cy="7" r="2.5"/><circle cx="6.5" cy="17" r="2.5"/><path d="M8.6 8.4L20 16M8.6 15.6L20 8"/></svg>',
   spark: '<svg viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1-5.1-1.9 5.1-1.9z"/><path d="M18.5 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg>',
+  film: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M7.5 4.5v15M16.5 4.5v15M3.5 9.5h4M3.5 14.5h4M16.5 9.5h4M16.5 14.5h4"/></svg>',
+  split: '<svg viewBox="0 0 24 24"><path d="M12 3v18M7 7l-3 5 3 5M17 7l3 5-3 5"/></svg>',
+  del: '<svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>',
+  dup: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V6a1 1 0 0 1 1-1h9"/></svg>',
+  textadd: '<svg viewBox="0 0 24 24"><path d="M5 6V4.5h14V6M12 4.5V19M9 19h6"/></svg>',
+  arrow: '<svg viewBox="0 0 24 24"><path d="M4 18L19 6M19 6h-7M19 6v7"/></svg>',
+  circle: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8.5" ry="6.5"/></svg>',
+  box: '<svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg>',
+  highlight: '<svg viewBox="0 0 24 24"><path d="M4 14h16v4H4z" fill="currentColor" opacity=".45"/><path d="M4 14h16"/></svg>',
+  fx: '<svg viewBox="0 0 24 24"><path d="M5 19l8-8M14 5l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM18 12l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6z"/></svg>',
 };
 const TABS = () => [
-  ["steps", SVG.steps, L("အဆင့်", "Steps")], ["text", SVG.text, L("စာသား", "Text")], ["style", SVG.style, L("စာတန်း", "Captions")], ["blur", SVG.blur, "Blur"],
+  ["steps", SVG.steps, L("အဆင့်", "Steps")], ["clips", SVG.film, "Clip"], ["text", SVG.text, L("စာသား", "Text")], ["style", SVG.style, L("စာတန်း", "Captions")],
+  ["fx", SVG.fx, "Effect"], ["blur", SVG.blur, "Blur"],
   ["audio", SVG.audio, L("အသံ", "Audio")], ["logo", SVG.logo, "Logo"], ["trim", SVG.trim, L("ဖြတ်", "Trim")],
 ];
 function build() {
@@ -85,7 +100,8 @@ function build() {
       <div class="ed-modes seg-ctl" id="edModes"><button data-m="live" class="on">${L("ပြင်နေတာ", "Live edit")}</button><button data-m="final">${L("ထုတ်ပြီးသား", "Exported")}</button></div>
       <div class="ed-stage" id="edStage">
         <img class="ed-bg" id="edBg" alt="">
-        <video id="edVid" playsinline preload="auto" muted></video>
+        <div class="ed-vbox" id="edVbox"><video id="edVid" playsinline preload="auto" muted></video><video id="edVid2" class="off" playsinline preload="auto" muted></video></div>
+        <div class="ed-tr" id="edTr"></div>
         <div class="ed-ov" id="edOv"></div>
         <video id="edFinal" playsinline controls preload="metadata" class="hide"></video>
         <div class="ed-busy hide" id="edBusy"><div><b id="edBusyMsg"></b><div class="prog on"><i id="edBusyBar"></i></div></div></div>
@@ -104,9 +120,34 @@ function build() {
       <div class="ed-panel" id="edPanel"></div>
     </section>
   </div>
-  <section class="ed-timeline glass" id="edTL">
-    <div class="tl-rows"><div class="tl-lane tl-subs" id="tlSubs"></div><div class="tl-lane tl-blur" id="tlBlur"></div>
-      <div class="tl-trim l" id="tlTrimL"></div><div class="tl-trim r" id="tlTrimR"></div><div class="tl-head" id="tlHead"><i></i></div></div>
+  <section class="ed-timeline" id="edTL">
+    <div class="tl-tools">
+      <button class="tl-tool" id="tlSplit" title="${L("ဖြတ်", "Split")} (S)">${SVG.split}<span>${L("ဖြတ်", "Split")}</span></button>
+      <button class="tl-tool" id="tlDel" title="${L("ဖျက်", "Delete")} (⌫)">${SVG.del}<span>${L("ဖျက်", "Delete")}</span></button>
+      <button class="tl-tool" id="tlDup" title="${L("ပွား", "Duplicate")} (⌘D)">${SVG.dup}<span>${L("ပွား", "Duplicate")}</span></button>
+      <span class="tl-sep"></span>
+      <button class="tl-tool" id="tlAddText" title="${L("စာ ထည့်", "Add text")}">${SVG.textadd}<span>${L("စာ", "Text")}</span></button>
+      <button class="tl-tool" id="tlAddArrow" title="${L("မြှား ထည့်", "Add arrow")}">${SVG.arrow}<span>${L("မြှား", "Arrow")}</span></button>
+      <span class="tl-grow"></span>
+      <span class="tl-tc" id="tlTc">0:00.0</span>
+      <button class="tl-tool icon" id="tlZoomOut" title="Zoom out (−)">−</button>
+      <input type="range" id="tlZoom" min="0" max="100" value="0" aria-label="Zoom">
+      <button class="tl-tool icon" id="tlZoomIn" title="Zoom in (+)">+</button>
+      <button class="tl-tool" id="tlFit" title="${L("အကုန်မြင်", "Fit")}">${L("အကုန်", "Fit")}</button>
+    </div>
+    <div class="tl-body">
+      <div class="tl-labels"><i class="lr"></i><i class="lv" title="Video">${SVG.film}</i><i class="ls" title="${L("စာတန်း", "Captions")}">${SVG.style}</i><i class="la" title="${L("အသံ", "Voice")}">${SVG.audio}</i><i class="lo" title="${L("စာ/ပုံ", "Overlays")}">${SVG.textadd}</i><i class="lb" title="Blur">${SVG.blur}</i></div>
+      <div class="tl-scroll" id="tlScroll"><div class="tl-canvas" id="tlCanvas">
+        <div class="tl-ruler" id="tlRuler"></div>
+        <div class="tl-track tl-video" id="tlVideo"></div>
+        <div class="tl-track tl-subs" id="tlSubs"></div>
+        <div class="tl-track tl-voice" id="tlVoice"><canvas id="tlWave"></canvas></div>
+        <div class="tl-track tl-ovs" id="tlOvs"></div>
+        <div class="tl-track tl-blur" id="tlBlur"></div>
+        <div class="tl-trim l" id="tlTrimL"></div><div class="tl-trim r" id="tlTrimR"></div>
+        <div class="tl-head" id="tlHead"><i></i></div>
+      </div></div>
+    </div>
   </section>
   <button class="ed-ai-fab" id="edAIfab"><span class="spark">${SVG.spark}</span><span>Assistant</span></button>
   <aside class="ed-ai glass" id="edAI" aria-hidden="true">
@@ -119,8 +160,10 @@ function build() {
   document.body.appendChild(el);
   const r = E.job.result;
   const vid = $("#edVid"); vid.src = r.source_video;
+  if (E.srcs.movie && E.srcs.movie.url && E.clips.some((c) => c.src === "movie")) $("#edVid2").src = E.srcs.movie.url;
   $("#edBg").src = r.thumb || "";
   E.nar = r.narration ? new Audio(r.narration) : null; if (E.nar) E.nar.preload = "auto";
+  loadPeaks(r.narration);
   E.mus = null; setMusic();
   vid.addEventListener("loadedmetadata", () => { layout(); drawOverlay(); });
   vid.addEventListener("error", () => toast(L("Preview video ဖွင့်မရပါ", "Couldn't load the preview video"), true));
@@ -135,8 +178,9 @@ function build() {
 }
 
 // ---------------------------------------------------------------- state changes (undo, save)
-const snap = () => JSON.stringify({ segs: E.segs, regs: E.regs, opts: E.opts, title: E.title, caption: E.caption });
-function restore(j) { const o = JSON.parse(j); E.segs = o.segs; E.regs = o.regs; E.opts = o.opts; E.title = o.title; if (o.caption !== undefined) E.caption = o.caption; afterChange(true); }
+const snap = () => JSON.stringify({ segs: E.segs, regs: E.regs, opts: E.opts, title: E.title, caption: E.caption, clips: E.clips, ovs: E.ovs });
+function restore(j) { const o = JSON.parse(j); E.segs = o.segs; E.regs = o.regs; E.opts = o.opts; E.title = o.title; if (o.caption !== undefined) E.caption = o.caption;
+  if (o.clips) E.clips = o.clips; if (o.ovs) E.ovs = o.ovs; E.selClip = Math.min(E.selClip, E.clips.length - 1); E.selOv = Math.min(E.selOv, E.ovs.length - 1); afterChange(true); }
 function change(fn, { coalesce = null, voice = false } = {}) {
   const before = snap();
   if (!(coalesce && E.lastCoalesce === coalesce && Date.now() - E.lastT < 1500)) { E.undo.push(before); if (E.undo.length > 80) E.undo.shift(); E.redo = []; }
@@ -147,6 +191,7 @@ function change(fn, { coalesce = null, voice = false } = {}) {
 }
 function afterChange(full) {
   E.segs.sort((a, b) => a.start - b.start);
+  recalcTotal(); E.curClip = -1;
   setMusic(); renderTimeline(); drawOverlay(); updUndo(); scheduleSave();
   if (full) renderPanel();
   else refreshPanelBits();
@@ -155,7 +200,7 @@ function undo() { if (!E.undo.length) return; E.redo.push(snap()); restore(E.und
 function redo() { if (!E.redo.length) return; E.undo.push(snap()); restore(E.redo.pop()); }
 function updUndo() { $("#edUndo").disabled = !E.undo.length; $("#edRedo").disabled = !E.redo.length; }
 function setSaved(ok, txt) { const s = $("#edSaved"); if (!s) return; s.textContent = txt || (ok ? "✓ " + L("သိမ်းပြီး", "Saved") : L("သိမ်းနေ...", "Saving...")); s.classList.toggle("dim", !ok); }
-function payload() { return { segments: E.segs, regions: E.regs, options: E.opts, title: E.title, caption: E.caption, thumb: E.thumbUrl }; }
+function payload() { return { segments: E.segs, regions: E.regs, options: E.opts, title: E.title, caption: E.caption, thumb: E.thumbUrl, clips: E.clips, overlays: E.ovs }; }
 function scheduleSave() { E.saved = false; setSaved(false); clearTimeout(E.saveT); E.saveT = setTimeout(save, 1100); }
 async function save() {
   clearTimeout(E.saveT);
@@ -183,8 +228,14 @@ function onKey(e) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (e.key === " " && !typing) { e.preventDefault(); toggle(); }
   else if (e.key === "Escape") { if ($("#edAI").classList.contains("open")) aiShow(false); }
-  else if ((e.key === "Delete" || e.key === "Backspace") && !typing && E.selReg >= 0) { delReg(E.selReg); }
-  else if (!typing && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { seek(E.t + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 5 : 0.5)); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && !typing) { e.preventDefault(); deleteSelected(); }
+  else if (!typing && (e.key === "ArrowLeft" || e.key === "ArrowRight")) { e.preventDefault(); seek(E.t + (e.key === "ArrowLeft" ? -1 : 1) * (e.altKey ? 1 / 30 : e.shiftKey ? 5 : 0.5)); }
+  else if (!typing && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === "s") { e.preventDefault(); splitAtPlayhead(); }
+  else if (!typing && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") { e.preventDefault(); duplicateSelected(); }
+  else if (!typing && (e.key === "+" || e.key === "=")) setZoom(pps() * 1.5);
+  else if (!typing && e.key === "-") setZoom(pps() / 1.5);
+  else if (!typing && e.key === "Home") seek(0);
+  else if (!typing && e.key === "End") seek(E.total);
 }
 function setMode(m) {
   E.mode = m;
@@ -221,7 +272,7 @@ async function pollJob() {
   if (s.status === "error") return toast("❌ " + tr(s.error || ""), true);
   const r = s.result; E.job = s;
   E.subs = r.subs || []; E.total = r.total || E.total; E.voiceDirty = !!r.voice_dirty; E.finalStale = !!r.final_stale;
-  if (r.narration) { const at = E.t; E.nar = new Audio(r.narration); E.nar.preload = "auto"; seek(at); }
+  if (r.narration) { const at = E.t; E.nar = new Audio(r.narration); E.nar.preload = "auto"; loadPeaks(r.narration); recalcTotal(); renderTimeline(); seek(at); }
   if (E.jobKind === "rerun") {   // the script / blur boxes were made again — load them
     E.segs = JSON.parse(JSON.stringify((r.script || {}).segments || [])); E.regs = JSON.parse(JSON.stringify(r.regions || []));
     E.title = (r.script || {}).title_my || ""; E.caption = (r.script || {}).caption || E.caption;
@@ -263,8 +314,6 @@ function play() {
   E.playing = true; E.clock = performance.now() - E.t * 1000;
   $("#edPlay").textContent = "❚❚"; $("#edPlay").classList.add("on");
   syncMedia(true);
-  const v = $("#edVid"); v.muted = !(E.opts.orig_volume > 0); v.volume = clamp(E.opts.orig_volume, 0, 1);
-  if (!(E.t >= v.duration)) v.play().catch(() => {});
   if (E.nar && E.t < (E.nar.duration || 1e9)) E.nar.play().catch(() => {});
   if (E.mus) E.mus.play().catch(() => {});
   loop();
@@ -272,29 +321,73 @@ function play() {
 function pause() {
   E.playing = false;
   const p = $("#edPlay"); if (p) { p.textContent = "▶"; p.classList.remove("on"); }
-  const v = $("#edVid"); if (v) v.pause();
+  ["#edVid", "#edVid2"].forEach((q) => { const v = $(q); if (v) v.pause(); });
   if (E.nar) E.nar.pause(); if (E.mus) E.mus.pause();
   cancelAnimationFrame(E.raf);
 }
 const toggle = () => (E.playing ? pause() : play());
 function seek(t) {
-  const [a, b] = range();
   E.t = clamp(t, 0, E.total);
   if (E.playing) E.clock = performance.now() - E.t * 1000;
   syncMedia(true); drawOverlay(); updClock();
-  void a; void b;
 }
+// ---- clips: which footage plays at output time t
+function newClip(src, a, b) { return { id: Math.random().toString(36).slice(2, 10), src, in: +(+a).toFixed(3), out: +(+b).toFixed(3), speed: 1, zoom: "none", trans: "cut", vol: 1 }; }
+const clen = (c) => Math.max(0, (c.out - c.in) / c.speed);
+function clipStarts() { const a = []; let t = 0; for (const c of E.clips) { a.push(t); t += clen(c); } return a; }
+function clipAt(t) {
+  let s0 = 0;
+  for (let k = 0; k < E.clips.length; k++) {
+    const c = E.clips[k], d = clen(c);
+    if (t < s0 + d || k === E.clips.length - 1) { const local = clamp(t - s0, 0, d); return { c, k, start: s0, local, d, srcT: c.in + local * c.speed }; }
+    s0 += d;
+  }
+  return null;
+}
+function recalcTotal() {
+  E.vtotal = E.clips.reduce((a, c) => a + clen(c), 0);
+  const speech = Math.max(0, ...E.segs.map((x) => x.end), ...(E.voiceDirty ? [] : (E.subs || []).map((x) => x.end)));
+  E.total = Math.max(E.vtotal, speech + 0.2, 0.5);
+}
+const vidFor = (src) => $(src === "movie" ? "#edVid2" : "#edVid");
+function srcDur(src) { return src === "movie" ? (E.srcs.movie || {}).duration || 0 : E.probe.duration; }
+function staticReg(r) { const d = E.probe.duration || 1; return Math.min(r.end, d) - Math.max(r.start, 0) >= 0.6 * d; }
+function regionOn(r, a) { if (!a) return false; return a.c.src === "self" ? a.srcT >= r.start && a.srcT <= r.end : staticReg(r); }
+function srcTimeNow() { const a = clipAt(E.t); return a && a.c.src === "self" ? a.srcT : E.t; }
 function syncMedia(force) {
-  const v = $("#edVid"); if (!v) return;
-  const vd = v.duration || E.probe.duration;
-  const vt = Math.min(E.t, vd - 0.04);
-  if (force || Math.abs(v.currentTime - vt) > 0.3) { try { v.currentTime = Math.max(0, vt); } catch (e) {} }
-  if (E.playing && E.t >= vd - 0.05 && !v.paused) v.pause();
+  const v1 = $("#edVid"); if (!v1) return;
+  const a = clipAt(Math.min(E.t, Math.max(0, E.vtotal - 0.001)));
+  if (a) {
+    const v = vidFor(a.c.src), other = vidFor(a.c.src === "movie" ? "self" : "movie");
+    if (a.c.src === "movie" && !v.getAttribute("src") && E.srcs.movie) v.src = E.srcs.movie.url;
+    if (E.curSrc !== a.c.src) { E.curSrc = a.c.src; v.classList.remove("off"); other.classList.add("off"); other.pause(); force = true; }
+    if (E.curClip !== a.k) { E.curClip = a.k; force = true; }
+    const past = E.t >= E.vtotal - 0.03;
+    const want = Math.max(0, Math.min(a.srcT, (v.duration || 1e9) - 0.04));
+    if (v.playbackRate !== a.c.speed) v.playbackRate = a.c.speed;
+    if (force || Math.abs(v.currentTime - want) > 0.3 * Math.max(1, a.c.speed)) { try { v.currentTime = want; } catch (e) {} }
+    if (E.playing) { if (past) v.pause(); else if (v.paused) v.play().catch(() => {}); }
+    v.muted = !(E.opts.orig_volume > 0 && (a.c.vol ?? 1) > 0); v.volume = clamp(E.opts.orig_volume * (a.c.vol ?? 1), 0, 1);
+    clipFx(a);
+  }
   if (E.nar) {
     const nd = E.nar.duration || 1e9;
     if (E.t < nd && (force || Math.abs(E.nar.currentTime - E.t) > 0.3)) { try { E.nar.currentTime = E.t; } catch (e) {} }
     if (E.playing && E.t < nd && E.nar.paused) E.nar.play().catch(() => {});
   }
+}
+// zoom / intro effects of the clip, as close to the export as a browser can show
+function clipFx(a) {
+  const v = vidFor(a.c.src), p = a.d ? a.local / a.d : 0, k = 0.12, tr = a.local < 0.35 ? 1 - a.local / 0.35 : 0;
+  let sc = 1, tx = 0;
+  const z = a.c.zoom;
+  if (z === "in") sc = 1 + k * p; else if (z === "out") sc = 1 + k - k * p;
+  else if (z === "left" || z === "right") { sc = 1 + k; const sh = (k / 2) / (1 + k) * 100; tx = (z === "left" ? (-1 + 2 * p) : (1 - 2 * p)) * sh; }
+  if (a.c.trans === "punch") sc *= 1 + 0.15 * tr;
+  v.style.transform = sc !== 1 || tx ? `translateX(${tx.toFixed(2)}%) scale(${sc.toFixed(4)})` : "";
+  v.style.filter = a.c.trans === "blur" && tr > 0 ? `blur(${(10 * tr).toFixed(1)}px)` : "";
+  const veil = $("#edTr");
+  if (veil) { const on = (a.c.trans === "fade" || a.c.trans === "flash") && tr > 0; veil.style.opacity = on ? tr.toFixed(3) : 0; veil.style.background = a.c.trans === "flash" ? "#fff" : "#000"; }
 }
 function loop() {
   if (!E.playing) return;
@@ -302,15 +395,15 @@ function loop() {
   const [, b] = range();
   if (E.t >= b) { E.t = b; pause(); }
   syncMedia(false);
-  const v = $("#edVid"); v.volume = clamp(E.opts.orig_volume, 0, 1); v.muted = !(E.opts.orig_volume > 0);
   if (E.mus) { const speaking = !!activeSub(E.t); E.mus.volume = clamp(E.opts.music_volume * 2.2 * (E.opts.duck && speaking ? 0.35 : 1), 0, 1); }
-  drawOverlay(); updClock();
+  drawOverlay(); updClock(); followHead();
   E.raf = requestAnimationFrame(loop);
 }
 function updClock() {
   $("#edTime").textContent = fmt(E.t); $("#edDur").textContent = fmt(E.total);
   $("#edScrub").value = Math.round((E.t / Math.max(0.1, E.total)) * 1000);
-  const h = $("#tlHead"); if (h) h.style.left = (E.t / E.total) * 100 + "%";
+  const h = $("#tlHead"); if (h) h.style.transform = `translateX(${(E.t * pps()).toFixed(1)}px)`;
+  const tc = $("#tlTc"); if (tc) tc.textContent = `${fmt(E.t)} / ${fmt(E.total)}`;
 }
 
 // ---------------------------------------------------------------- the stage (live preview of the export)
@@ -322,7 +415,7 @@ function geom() {
   return { W, H, k: H / OUT_H, sc, vx: (W - w * sc) / 2, vy: (H - h * sc) / 2, vw: w * sc, vh: h * sc, near, w, h };
 }
 function layout() {
-  const g = geom(), v = $("#edVid");
+  const g = geom(), v = $("#edVbox");
   Object.assign(v.style, { left: g.vx + "px", top: g.vy + "px", width: g.vw + "px", height: g.vh + "px" });
   $("#edBg").classList.toggle("hide", g.near || E.mode !== "live");
   E.g = g;
@@ -332,7 +425,7 @@ function activeSub(t) {
   const useVoiced = !E.voiceDirty && E.subs.length === E.segs.length;
   for (let i = 0; i < E.segs.length; i++) {
     const s = useVoiced ? { start: E.subs[i].start, end: E.subs[i].end } : E.segs[i];
-    if (t >= s.start && t < s.end) return { i, text: E.segs[i].text };
+    if (t >= s.start && t < s.end) return { i, text: E.segs[i].text, start: s.start, end: s.end };
   }
   return null;
 }
@@ -356,8 +449,9 @@ function drawOverlay() {
   if (!ov) return;
   // blur boxes
   let html = "";
+  const ca = clipAt(Math.min(t, Math.max(0, E.vtotal - 0.001)));
   E.regs.forEach((r, i) => {
-    const on = o.blur_text && t >= r.start && t <= r.end;
+    const on = o.blur_text && t < E.vtotal && regionOn(r, ca);
     const sel = i === E.selReg;
     if (!on && !sel) return;
     html += `<div class="ov-blur${on ? "" : " off"}${sel ? " sel" : ""}" data-r="${i}" style="left:${g.vx + r.x * g.vw}px;top:${g.vy + r.y * g.vh}px;width:${r.w * g.vw}px;height:${r.h * g.vh}px">${sel ? '<i class="h nw"></i><i class="h se"></i>' : ""}</div>`;
@@ -377,8 +471,10 @@ function drawOverlay() {
   if (a) {
     const fs = o.font_size * 0.86 * g.k;
     const col = o.sub_color || (o.sub_style === "yellow" ? "#FFE600" : "#FFFFFF");
-    html += `<div class="ov-sub st-${o.sub_style}${o.sub_animate ? " anim" : ""}${E.dragSub ? " drag" : ""}" data-sub="${a.i}" style="bottom:${marginPx() * g.k}px;left:${80 * g.k}px;right:${150 * g.k}px;font-size:${fs}px;--c:${col};--ow:${Math.max(1, (o.sub_style === "yellow" ? 6 : 5) * g.k * 0.9)}px"><span>${esc(a.text)}</span></div>`;
+    const tpl = o.sub_template || (o.sub_animate ? "pop" : "none");
+    html += `<div class="ov-sub st-${o.sub_style}${tpl === "pop" ? " anim" : ""}${E.dragSub ? " drag" : ""}" data-sub="${a.i}" style="bottom:${marginPx() * g.k}px;left:${80 * g.k}px;right:${150 * g.k}px;font-size:${fs}px;--c:${col};--hl:${hlCol(col)};--ow:${Math.max(1, (o.sub_style === "yellow" ? 6 : 5) * g.k * 0.9)}px">${tplHTML(tpl, a, t)}</div>`;
   }
+  html += overlaysHTML(t, g);
   if (ov.dataset.h !== html) {
     const prevSub = ov.dataset.sub, curSub = a ? String(a.i) : "";
     ov.innerHTML = html; ov.dataset.h = html; ov.dataset.sub = curSub;
@@ -399,7 +495,21 @@ function bindStage() {
     if (E.mode !== "live") return;
     if (E.pointMode) { e.preventDefault(); return pointAt(e); }
     const g = E.g, rect = st.getBoundingClientRect();
-    const box = e.target.closest(".ov-blur"), sub = e.target.closest(".ov-sub");
+    const box = e.target.closest(".ov-blur"), sub = e.target.closest(".ov-sub"), ovx = e.target.closest(".ov-x");
+    if (ovx) {
+      const i = +ovx.dataset.ov, v = E.ovs[i], v0 = { ...v }, before = snap(), x0 = e.clientX, y0 = e.clientY, resize = !!e.target.dataset.ovh;
+      selectOv(i); let moved = false; st.setPointerCapture(e.pointerId);
+      const mv = (ev) => {
+        const dx = (ev.clientX - x0) / (OUT_W * g.k), dy = (ev.clientY - y0) / (OUT_H * g.k);
+        if (!moved && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 3) return; moved = true;
+        if (resize) { if (v.kind === "text") v.size = Math.round(clamp(v0.size * (1 + dx * 2), 30, 200)); else { v.w = +clamp(v0.w + dx * 2, 0.03, 1).toFixed(4); v.h = +clamp(v0.h + dy * 2, 0.02, 1).toFixed(4); } }
+        else { v.x = +clamp(v0.x + dx, 0, 1).toFixed(4); v.y = +clamp(v0.y + dy, 0, 1).toFixed(4); }
+        drawOverlay();
+      };
+      const up = () => { st.removeEventListener("pointermove", mv); st.removeEventListener("pointerup", up); if (moved) { E.undo.push(before); E.redo = []; afterChange(false); if (E.tab === "fx") renderPanel(); } };
+      st.addEventListener("pointermove", mv); st.addEventListener("pointerup", up);
+      e.preventDefault(); return;
+    }
     if (box) {
       const i = +box.dataset.r, r0 = { ...E.regs[i] };
       const mode = e.target.classList.contains("h") ? (e.target.classList.contains("nw") ? "nw" : "se") : "move";
@@ -430,6 +540,7 @@ function bindStage() {
       st.addEventListener("pointermove", mv); st.addEventListener("pointerup", up);
       e.preventDefault(); return;
     }
+    if (E.selOv >= 0) { E.selOv = -1; drawOverlay(); renderTimeline(); if (E.tab === "fx") renderPanel(); return; }
     if (E.selReg >= 0) selectReg(-1); else toggle();
   });
   $("#edPlay").onclick = toggle;
@@ -438,32 +549,294 @@ function bindStage() {
   $("#edScrub").oninput = (e) => seek((+e.target.value / 1000) * E.total);
 }
 
-// ---------------------------------------------------------------- timeline
+// ---------------------------------------------------------------- timeline (CapCut-style: zoom, tracks, drag)
+const pps = () => E.pps || fitPps();
+function fitPps() { const w = ($("#tlScroll") || {}).clientWidth || 800; return Math.max(1, (w - 30) / Math.max(1, E.total)); }
+function niceStep(P) { for (const s of [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]) if (s * P >= 70) return s; return 1200; }
+function stripThumbs(c, width) {
+  const info = (E.srcs[c.src] || {}).strip; if (!info) return "";
+  const TW = 48, TH = 36, n = Math.min(160, Math.ceil(width / TW)), step = width / Math.max(1, n);
+  let h = "";
+  for (let i = 0; i < n; i++) {
+    const srcT = c.in + ((i + 0.5) * step / pps()) * c.speed;
+    const idx = Math.max(0, Math.floor(srcT / info.interval)), tile = Math.floor(idx / info.n), col = idx % info.n;
+    h += `<i style="left:${(i * step).toFixed(1)}px;width:${Math.ceil(step) + 1}px;background-image:url(/api/recap/${E.id}/strip/${c.src}/${tile}.jpg);background-size:${info.n * TW}px ${TH}px;background-position:-${col * TW}px 0"></i>`;
+  }
+  return h;
+}
+const ZNAME = () => ({ none: "", in: L("ချဲ့", "Zoom in"), out: L("ချုံ့", "Zoom out"), left: "Pan ←", right: "Pan →" });
+function regionSpans() {   // blur boxes live in source time; show where they land on the edited timeline
+  const out = [], st = clipStarts();
+  E.regs.forEach((r, i) => E.clips.forEach((c, k) => {
+    if (c.src === "self") { const a = Math.max(r.start, c.in), b = Math.min(r.end, c.out); if (b > a) out.push({ i, s: st[k] + (a - c.in) / c.speed, e: st[k] + (b - c.in) / c.speed }); }
+    else if (staticReg(r)) out.push({ i, s: st[k], e: st[k] + clen(c) });
+  }));
+  return out;
+}
 function renderTimeline() {
-  if (!$("#tlSubs")) return;
-  const T = Math.max(0.1, E.total), pct = (x) => (x / T) * 100;
-  $("#tlSubs").innerHTML = E.segs.map((s, i) => `<div class="tl-block${i === E.selSeg ? " sel" : ""}" data-i="${i}" style="left:${pct(s.start)}%;width:${Math.max(0.6, pct(s.end - s.start))}%" title="${esc(s.text)}"><span>${esc(s.text)}</span></div>`).join("");
-  $("#tlBlur").innerHTML = E.regs.map((r, i) => `<div class="tl-bar${i === E.selReg ? " sel" : ""}${E.opts.blur_text ? "" : " off"}" data-r="${i}" style="left:${pct(r.start)}%;width:${Math.max(0.4, pct(Math.min(T, r.end) - r.start))}%"></div>`).join("");
+  if (!$("#tlCanvas")) return;
+  const P = pps(), X = (t) => (t * P).toFixed(1), W = Math.ceil(E.total * P) + 60;
+  $("#tlCanvas").style.width = W + "px";
+  const step = niceStep(P);
+  let ru = "";
+  for (let t = 0; t <= E.total + step; t += step) ru += `<span style="left:${X(t)}px">${fmt(t).replace(/\.0$/, "")}</span>`;
+  for (let t = step / 2; t <= E.total; t += step) ru += `<b style="left:${X(t)}px"></b>`;
+  $("#tlRuler").innerHTML = ru;
+  const st = clipStarts();
+  $("#tlVideo").innerHTML = E.clips.map((c, k) => {
+    const w = clen(c) * P, tags = [c.src === "movie" ? L("ဇာတ်ကား", "Movie") : "", c.speed !== 1 ? c.speed + "×" : "", ZNAME()[c.zoom] || "", c.trans !== "cut" ? c.trans : ""].filter(Boolean);
+    return `<div class="tl-clip${k === E.selClip ? " sel" : ""}${c.src === "movie" ? " mv" : ""}${c.trans !== "cut" ? " tr" : ""}" data-k="${k}" style="left:${X(st[k])}px;width:${Math.max(6, w).toFixed(1)}px">
+      <div class="tl-thumbs">${stripThumbs(c, w)}</div>${tags.length && w > 50 ? `<span class="tl-tags">${tags.map(esc).join(" · ")}</span>` : ""}<i class="tl-hd l" data-edge="l"></i><i class="tl-hd r" data-edge="r"></i></div>`;
+  }).join("");
+  $("#tlSubs").innerHTML = E.segs.map((x, i) => `<div class="tl-block${i === E.selSeg ? " sel" : ""}" data-i="${i}" style="left:${X(x.start)}px;width:${Math.max(4, (x.end - x.start) * P).toFixed(1)}px" title="${esc(x.text)}"><span>${esc(x.text)}</span><i class="tl-hd l" data-edge="l"></i><i class="tl-hd r" data-edge="r"></i></div>`).join("");
+  const lanes = [], laneOf = {};
+  E.ovs.map((v, i) => [v, i]).sort((a, b) => a[0].start - b[0].start).forEach(([v, i]) => { let l = lanes.findIndex((end) => end <= v.start + 0.01); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = v.end; laneOf[i] = l; });
+  const nl = Math.max(1, Math.min(4, lanes.length));
+  $("#tlOvs").style.height = nl * 18 + "px"; const lo = $(".tl-labels .lo"); if (lo) lo.style.height = nl * 18 + 6 + "px";
+  $("#tlOvs").innerHTML = E.ovs.map((v, i) => `<div class="tl-ov k-${v.kind}${i === E.selOv ? " sel" : ""}" data-o="${i}" style="top:${Math.min(3, laneOf[i]) * 18}px;height:16px;left:${X(v.start)}px;width:${Math.max(6, (v.end - v.start) * P).toFixed(1)}px">${SVG[v.kind === "text" ? "textadd" : v.kind] || ""}<span>${esc(v.kind === "text" ? v.text || "" : "")}</span><i class="tl-hd l" data-edge="l"></i><i class="tl-hd r" data-edge="r"></i></div>`).join("");
+  $("#tlBlur").innerHTML = regionSpans().map((x) => `<div class="tl-bar${x.i === E.selReg ? " sel" : ""}${E.opts.blur_text ? "" : " off"}" data-r="${x.i}" style="left:${X(x.s)}px;width:${Math.max(3, (x.e - x.s) * P).toFixed(1)}px"></div>`).join("");
   const [a, b] = range();
-  $("#tlTrimL").style.width = pct(a) + "%";
-  $("#tlTrimR").style.width = (100 - pct(b)) + "%";
+  $("#tlTrimL").style.width = X(a) + "px";
+  $("#tlTrimR").style.left = X(b) + "px"; $("#tlTrimR").style.width = Math.max(0, W - b * P) + "px";
   $("#edTL").classList.toggle("noblur", !E.regs.length);
+  drawWave();
+  const z = $("#tlZoom"); if (z) z.value = Math.round(Math.log(P / fitPps()) / Math.log(60) * 100);
   updClock();
 }
+async function loadPeaks(url) {
+  E.peaks = null; if (!url) return;
+  try {
+    const buf = await (await fetch(url)).arrayBuffer();
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const au = await ctx.decodeAudioData(buf); ctx.close && ctx.close();
+    const ch = au.getChannelData(0), per = Math.max(1, Math.floor(au.sampleRate / 100)), n = Math.ceil(ch.length / per), pk = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let m = 0; const e = Math.min(ch.length, (i + 1) * per); for (let j = i * per; j < e; j += 4) { const v = Math.abs(ch[j]); if (v > m) m = v; } pk[i] = m; }
+    let mx = 0.01; for (const v of pk) if (v > mx) mx = v;
+    for (let i = 0; i < n; i++) pk[i] = Math.min(1, pk[i] / mx);
+    E.peaks = pk; drawWave();
+  } catch (e) { E.peaks = null; }
+}
+function drawWave() {
+  const cv = $("#tlWave"); if (!cv) return;
+  const P = pps(), w = Math.min(16000, Math.ceil(E.total * P)), h = 26;
+  cv.width = w * (devicePixelRatio > 1 ? 2 : 1); cv.height = h * 2; cv.style.width = Math.ceil(E.total * P) + "px"; cv.style.height = h + "px";
+  const c = cv.getContext("2d"); c.clearRect(0, 0, cv.width, cv.height);
+  if (!E.peaks) return;
+  const sx = cv.width / (E.total * 100); c.fillStyle = E.voiceDirty ? "rgba(255,238,214,.25)" : "rgba(76,201,142,.75)";
+  const mid = cv.height / 2;
+  for (let x = 0; x < cv.width; x++) { const i = Math.floor(x / sx); if (i >= E.peaks.length) break; const v = Math.max(0.04, E.peaks[i]) * mid * 0.95; c.fillRect(x, mid - v, 1, v * 2); }
+}
+function setZoom(P, anchorT) {
+  const sc = $("#tlScroll"); if (!sc) return;
+  const fit = fitPps(); P = clamp(P, fit, fit * 60);
+  const t = anchorT ?? E.t, screenX = t * pps() - sc.scrollLeft;
+  E.pps = Math.abs(P - fit) < 0.01 ? 0 : P;
+  renderTimeline();
+  sc.scrollLeft = t * pps() - screenX;
+}
+function followHead() {
+  const sc = $("#tlScroll"); if (!sc || !E.pps) return;
+  const x = E.t * pps();
+  if (x > sc.scrollLeft + sc.clientWidth - 40 || x < sc.scrollLeft) sc.scrollLeft = x - 60;
+}
 function bindTimeline() {
-  const tl = $("#edTL");
-  tl.addEventListener("pointerdown", (e) => {
-    const rect = $(".tl-rows", tl).getBoundingClientRect();
-    const toT = (x) => clamp(((x - rect.left) / rect.width) * E.total, 0, E.total);
-    const blk = e.target.closest(".tl-block"), bar = e.target.closest(".tl-bar");
-    if (blk) { const i = +blk.dataset.i; selectSeg(i, true); seek(E.segs[i].start + 0.01); return; }
-    if (bar) { const i = +bar.dataset.r; selectReg(i, true); seek(E.regs[i].start + 0.01); return; }
-    tl.setPointerCapture(e.pointerId);
+  const sc = $("#tlScroll"), cv = $("#tlCanvas");
+  sc.addEventListener("wheel", (e) => {
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); const r = sc.getBoundingClientRect(); const t = (e.clientX - r.left + sc.scrollLeft) / pps(); setZoom(pps() * Math.exp(-e.deltaY * 0.004), t); }
+    else if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); sc.scrollLeft += e.deltaY; }
+  }, { passive: false });
+  $("#tlZoom").oninput = (e) => setZoom(fitPps() * Math.pow(60, +e.target.value / 100));
+  $("#tlZoomIn").onclick = () => setZoom(pps() * 1.6); $("#tlZoomOut").onclick = () => setZoom(pps() / 1.6);
+  $("#tlFit").onclick = () => { E.pps = 0; renderTimeline(); sc.scrollLeft = 0; };
+  $("#tlSplit").onclick = splitAtPlayhead; $("#tlDel").onclick = deleteSelected; $("#tlDup").onclick = duplicateSelected;
+  $("#tlAddText").onclick = () => addOverlay("text"); $("#tlAddArrow").onclick = () => addOverlay("arrow");
+  cv.addEventListener("pointerdown", (e) => {
+    const toT = (x) => clamp((x - cv.getBoundingClientRect().left) / pps(), 0, E.total);
+    const clip = e.target.closest(".tl-clip"), blk = e.target.closest(".tl-block"), ovb = e.target.closest(".tl-ov"), bar = e.target.closest(".tl-bar");
+    const edge = e.target.dataset.edge;
+    if (clip) return dragClip(e, +clip.dataset.k, edge);
+    if (blk) return dragSpan(e, "seg", +blk.dataset.i, edge);
+    if (ovb) return dragSpan(e, "ov", +ovb.dataset.o, edge);
+    if (bar) { const i = +bar.dataset.r; selectReg(i, true); return; }
+    cv.setPointerCapture(e.pointerId);
     const was = E.playing; pause(); seek(toT(e.clientX));
     const mv = (ev) => seek(toT(ev.clientX));
-    const up = () => { tl.removeEventListener("pointermove", mv); tl.removeEventListener("pointerup", up); if (was) play(); };
-    tl.addEventListener("pointermove", mv); tl.addEventListener("pointerup", up);
+    const up = () => { cv.removeEventListener("pointermove", mv); cv.removeEventListener("pointerup", up); if (was) play(); };
+    cv.addEventListener("pointermove", mv); cv.addEventListener("pointerup", up);
   });
+}
+function snapT(t, extra = []) {   // stick to the playhead / clip edges when close
+  const tol = 8 / pps(); let best = t, d = tol;
+  for (const s of [E.t, 0, ...clipStarts(), E.vtotal, ...extra]) { const dd = Math.abs(s - t); if (dd < d) { d = dd; best = s; } }
+  return best;
+}
+function dragClip(e, k, edge) {
+  e.preventDefault(); pause();
+  const cv = $("#tlCanvas"), c = E.clips[k], c0 = { ...c }, before = snap(), x0 = e.clientX, P = pps();
+  selectClip(k, false);
+  const st0 = clipStarts()[k];
+  let moved = false, target = k;
+  cv.setPointerCapture(e.pointerId);
+  const el = () => $(`.tl-clip[data-k="${k}"]`);
+  const mv = (ev) => {
+    const dx = ev.clientX - x0; if (!moved && Math.abs(dx) < 4) return; moved = true;
+    if (edge === "l") { const nin = clamp(c0.in + (snapT(st0 + dx / P) - st0) * c0.speed, 0, c0.out - 0.2); c.in = +nin.toFixed(3); recalcTotal(); renderTimeline(); seek(st0 + 0.01); }
+    else if (edge === "r") { const endT = snapT(st0 + clen(c0) + dx / P); c.out = +clamp(c0.in + (endT - st0) * c0.speed, c0.in + 0.2, srcDur(c0.src)).toFixed(3); recalcTotal(); renderTimeline(); seek(st0 + clen(c) - 0.04); }
+    else {
+      const node = el(); if (node) { node.style.transform = `translateX(${dx}px)`; node.classList.add("drag"); }
+      const mid = (st0 + clen(c0) / 2) + dx / P, sts = clipStarts();
+      target = 0; E.clips.forEach((o, j) => { if (j !== k && sts[j] + clen(o) / 2 < mid) target++; });
+      $$(".tl-clip").forEach((n) => n.classList.toggle("gap", +n.dataset.k === (target >= k ? target + 1 : target) && target !== k));
+    }
+  };
+  const up = () => {
+    cv.removeEventListener("pointermove", mv); cv.removeEventListener("pointerup", up);
+    if (!moved) { seek(st0 + 0.01); if (E.tab !== "clips") setTab("clips"); else renderPanel(); renderTimeline(); return; }
+    if (!edge && target !== k) { const [it] = E.clips.splice(k, 1); E.clips.splice(target, 0, it); E.selClip = target; }
+    E.undo.push(before); E.redo = []; afterChange(false); if (E.tab === "clips") renderPanel();
+  };
+  cv.addEventListener("pointermove", mv); cv.addEventListener("pointerup", up);
+}
+function dragSpan(e, kind, i, edge) {
+  e.preventDefault(); pause();
+  const cv = $("#tlCanvas"), list = kind === "seg" ? E.segs : E.ovs, it = list[i], s0 = it.start, e0 = it.end, before = snap(), x0 = e.clientX, P = pps();
+  if (kind === "seg") selectSeg(i, false); else selectOv(i);
+  let moved = false;
+  cv.setPointerCapture(e.pointerId);
+  const mv = (ev) => {
+    const dt = (ev.clientX - x0) / P; if (!moved && Math.abs(ev.clientX - x0) < 4) return; moved = true;
+    if (edge === "l") it.start = +clamp(snapT(s0 + dt), 0, e0 - 0.2).toFixed(2);
+    else if (edge === "r") it.end = +Math.max(s0 + 0.2, snapT(e0 + dt)).toFixed(2);
+    else { const ns = Math.max(0, snapT(s0 + dt, [])); it.start = +ns.toFixed(2); it.end = +(ns + (e0 - s0)).toFixed(2); }
+    recalcTotal(); renderTimeline(); drawOverlay();
+  };
+  const up = () => {
+    cv.removeEventListener("pointermove", mv); cv.removeEventListener("pointerup", up);
+    if (!moved) { seek(it.start + 0.01); if (kind === "ov" && E.tab !== "fx") setTab("fx"); if (kind === "seg") selectSeg(i, true); return; }
+    if (kind === "seg") E.voiceDirty = true;
+    E.undo.push(before); E.redo = []; afterChange(false); if (E.tab === "text" || E.tab === "fx") renderPanel();
+  };
+  cv.addEventListener("pointermove", mv); cv.addEventListener("pointerup", up);
+}
+// ---- clip edits
+function selectClip(k, openTab = true) { E.selClip = k; E.selOv = -1; if (openTab && E.tab !== "clips") setTab("clips"); else if (E.tab === "clips") renderPanel(); renderTimeline(); }
+function selectOv(i, openTab = true) { E.selOv = i; E.selClip = -1; if (openTab && E.tab !== "fx") setTab("fx"); else if (E.tab === "fx") renderPanel(); renderTimeline(); drawOverlay(); }
+function splitAtPlayhead() {
+  const a = clipAt(E.t); if (!a || a.local < 0.15 || a.d - a.local < 0.15) return toast(L("Clip အစ/အဆုံးနဲ့ နီးလွန်းတယ်", "Too close to the clip's edge"), true);
+  change(() => { const c = E.clips[a.k], cut = +a.srcT.toFixed(3); const right = { ...c, id: Math.random().toString(36).slice(2, 10), in: cut, trans: "cut" }; c.out = cut; E.clips.splice(a.k + 1, 0, right); E.selClip = a.k + 1; });
+  if (E.tab === "clips") renderPanel();
+}
+function deleteSelected() {
+  if (E.selOv >= 0) { change(() => E.ovs.splice(E.selOv, 1)); E.selOv = -1; renderPanel(); return; }
+  if (E.selReg >= 0) return delReg(E.selReg);
+  if (E.selClip >= 0) { if (E.clips.length < 2) return toast(L("Clip တစ်ခုတော့ ကျန်ရမယ်", "Keep at least one clip"), true); change(() => E.clips.splice(E.selClip, 1)); E.selClip = Math.min(E.selClip, E.clips.length - 1); renderPanel(); return; }
+  if (E.selSeg >= 0) { change(() => E.segs.splice(E.selSeg, 1), { voice: true }); E.selSeg = -1; renderPanel(); return; }
+  toast(L("ဖျက်ချင်တာကို timeline ပေါ်မှာ အရင်ရွေးပါ", "Select something on the timeline first"));
+}
+function duplicateSelected() {
+  if (E.selOv >= 0) { const o = E.ovs[E.selOv]; change(() => E.ovs.push({ ...o, id: Math.random().toString(36).slice(2, 10), start: o.end, end: o.end + (o.end - o.start) })); selectOv(E.ovs.length - 1); return; }
+  const k = E.selClip >= 0 ? E.selClip : (clipAt(E.t) || {}).k; if (k === undefined) return;
+  change(() => E.clips.splice(k + 1, 0, { ...E.clips[k], id: Math.random().toString(36).slice(2, 10) })); selectClip(k + 1);
+}
+// ---- overlays (text, arrow, circle, box, highlight)
+const OV_DEF = { text: { w: 0.6, h: 0.08, color: "#FFFFFF", size: 84 }, arrow: { w: 0.28, h: 0.06, color: "#FFD43B", rot: -30 }, circle: { w: 0.32, h: 0.18, color: "#FFD43B" },
+  box: { w: 0.5, h: 0.16, color: "#FFD43B" }, highlight: { w: 0.7, h: 0.05, color: "#FFD43B" } };
+function addOverlay(kind, at) {
+  const t = +E.t.toFixed(2), d = OV_DEF[kind];
+  const ov = { id: Math.random().toString(36).slice(2, 10), kind, start: t, end: +(t + 3).toFixed(2), x: at ? at.x : 0.5, y: at ? at.y : kind === "text" ? 0.22 : 0.45,
+    w: d.w, h: d.h, rot: d.rot || 0, color: d.color, anim: kind === "circle" ? "pulse" : "pop", thick: 12 };
+  if (kind === "text") Object.assign(ov, { text: L("ဒီမှာ ကြည့်!", "Look here!"), size: d.size, boxed: false });
+  change(() => E.ovs.push(ov)); selectOv(E.ovs.length - 1);
+}
+function ovAnim(v, t) {   // the same motion the export gets (ASS)
+  const e = t - v.start; let s = 1, ty = 0, op = 1;
+  if (v.anim === "pop") s = e < 0.15 ? 0.55 + (1.12 - 0.55) * e / 0.15 : e < 0.26 ? 1.12 - 0.12 * (e - 0.15) / 0.11 : 1;
+  else if (v.anim === "fade") op = Math.min(1, e / 0.22, (v.end - t) / 0.16);
+  else if (v.anim === "slide") { ty = 120 * Math.max(0, 1 - e / 0.26); op = Math.min(1, e / 0.16, (v.end - t) / 0.14); }
+  else if (v.anim === "pulse") { const ph = (e % 0.8) / 0.8; s = 1 + 0.1 * (ph < 0.5 ? ph * 2 : 2 - ph * 2); }
+  return { s, ty, op };
+}
+function overlaysHTML(t, g) {
+  let h = "";
+  E.ovs.forEach((v, i) => {
+    const on = t >= v.start && t < v.end, sel = i === E.selOv;
+    if (!on && !sel) return;
+    const m = on ? ovAnim(v, t) : { s: 1, ty: 0, op: 0.35 }, k = g.k, cx = v.x * OUT_W * k, cy = v.y * OUT_H * k + m.ty * k;
+    const tf = `translate(-50%,-50%) rotate(${v.rot || 0}deg) scale(${m.s.toFixed(3)})`;
+    const col = v.color || "#FFD43B", th = (v.thick || 12) * k;
+    let inner;
+    if (v.kind === "text") inner = `<span class="ovx-t${v.boxed ? " boxed" : ""}" style="font-size:${(v.size || 84) * 0.86 * k}px;color:${col};--ow:${Math.max(1, 7 * k)}px">${esc(v.text || "").replace(/\n/g, "<br>")}</span>`;
+    else {
+      const w = v.w * OUT_W * k, hh = v.h * OUT_H * k;
+      if (v.kind === "circle") inner = `<svg width="${w + th * 2}" height="${hh + th * 2}"><ellipse cx="${w / 2 + th}" cy="${hh / 2 + th}" rx="${w / 2 + th / 2}" ry="${hh / 2 + th / 2}" fill="none" stroke="${col}" stroke-width="${th}"/></svg>`;
+      else if (v.kind === "box") inner = `<svg width="${w + th * 2}" height="${hh + th * 2}"><rect x="${th / 2}" y="${th / 2}" width="${w + th}" height="${hh + th}" fill="none" stroke="${col}" stroke-width="${th}"/></svg>`;
+      else if (v.kind === "highlight") inner = `<svg width="${w}" height="${hh}"><rect width="${w}" height="${hh}" fill="${col}" fill-opacity=".44"/></svg>`;
+      else { const L_ = w, sh = Math.max(8 * k, th), hw = Math.max(22 * k, th * 3), hd = Math.min(L_ * 0.45, hw * 1.4);
+        inner = `<svg width="${L_ + 8}" height="${hw * 2 + 8}"><polygon transform="translate(4,4)" points="0,${hw - sh / 2} ${L_ - hd},${hw - sh / 2} ${L_ - hd},0 ${L_},${hw} ${L_ - hd},${hw * 2} ${L_ - hd},${hw + sh / 2} 0,${hw + sh / 2}" fill="${col}" stroke="#000" stroke-width="${Math.max(1, 4 * k)}"/></svg>`; }
+    }
+    h += `<div class="ov-x k-${v.kind}${sel ? " sel" : ""}${on ? "" : " ghost"}" data-ov="${i}" style="left:${cx}px;top:${cy}px;transform:${tf};opacity:${m.op}">${inner}${sel ? '<i class="h se" data-ovh="1"></i>' : ""}</div>`;
+  });
+  return h;
+}
+// ---- caption templates in the preview
+const SYL = /(?<!္)(?=[က-အဣ-ဪဿ၌-၏](?![ါ-းျ-ှ]*[်္]))/u;
+function capChunks(text) {
+  const out = [];
+  text.split(/\s+/).filter(Boolean).forEach((w) => { const syl = w.split(SYL).filter(Boolean); if (syl.length <= 5) out.push(w); else for (let i = 0; i < syl.length; i += 4) out.push(syl.slice(i, i + 4).join("")); });
+  return out.length ? out : [text];
+}
+function hlCol(c) { return ["#FFE600", "#FFD43B", "#FFE500"].includes(String(c).toUpperCase()) ? "#FFFFFF" : "#FFD43B"; }
+function tplHTML(tpl, a, t) {
+  if (!["karaoke", "words", "bounce"].includes(tpl)) return `<span>${esc(a.text)}</span>`;
+  const pcs = capChunks(a.text), wts = pcs.map((p) => Math.max(1, p.length)), tot = wts.reduce((x, y) => x + y, 0);
+  const p = clamp((t - a.start) / Math.max(0.2, a.end - a.start), 0, 1) * tot;
+  let acc = 0, cur = pcs.length - 1;
+  for (let i = 0; i < wts.length; i++) { if (p < acc + wts[i]) { cur = i; break; } acc += wts[i]; }
+  return `<span class="tpl tpl-${tpl}">${pcs.map((w, i) => `<em class="${i < cur ? "past" : i === cur ? "now" : "next"}">${esc(w)}</em>`).join(" ")}</span>`;
+}
+// ---- pick footage for a clip (this video or anywhere in the movie)
+function openPicker(k) {
+  const c = E.clips[k]; if (!c) return;
+  pause();
+  const mv = E.srcs.movie, P = { src: c.src, len: c.out - c.in };
+  const wrap = document.createElement("div"); wrap.className = "ed-pick"; wrap.id = "edPick";
+  wrap.innerHTML = `<div class="pick-card glass">
+    <header><b>${L("ပုံရိပ် ရွေးမယ်", "Choose footage")} — Clip ${k + 1}</b><span class="small">${L("အရှည်", "Length")} ${P.len.toFixed(1)}s</span><button class="ed-icon" id="pkX">✕</button></header>
+    ${mv ? `<div class="seg-ctl pick-src"><button data-s="self">${L("ဒီ video", "This video")}</button><button data-s="movie">${L("ဇာတ်ကား တစ်ကားလုံး", "Whole movie")}</button></div>` : ""}
+    <div class="pick-body"><div class="pick-player"><video id="pkVid" playsinline preload="auto"></video>
+      <div class="pick-bar"><button class="ed-play" id="pkPlay">▶</button><input type="range" id="pkScrub" min="0" max="1000" value="0"><span class="ed-time" id="pkTime"></span></div>
+      <div class="pick-sel"><span id="pkRange"></span></div></div>
+      <div class="pick-side">${mv ? `<input id="pkFind" placeholder="${L("ဇာတ်ကားထဲက စကား ရှာ (ဥပမာ — gun, kiss, ...)", "Search the movie's dialogue (e.g. gun, kiss, …)")}">` : ""}<div class="pick-lines" id="pkLines"></div></div></div>
+    <footer><span class="small">${L("ကြည့်ပြီး ကြိုက်တဲ့နေရာမှာ ရပ်ပါ — အဲ့ဒီကနေ စမယ်", "Stop where you like — the clip starts there")}</span><button class="go" id="pkUse">${L("ဒီနေရာကို သုံးမယ်", "Use this")}</button></footer></div>`;
+  document.body.appendChild(wrap);
+  const v = $("#pkVid"), dur = () => srcDur(P.src);
+  const setSrc = (s) => { P.src = s; v.src = (E.srcs[s] || {}).url; $$(".pick-src button").forEach((b) => b.classList.toggle("on", b.dataset.s === s)); lines($("#pkFind") ? $("#pkFind").value : ""); };
+  const upd = () => { $("#pkTime").textContent = fmt(v.currentTime); $("#pkScrub").value = Math.round(v.currentTime / Math.max(0.1, dur()) * 1000);
+    $("#pkRange").textContent = `${fmt(v.currentTime)} → ${fmt(Math.min(dur(), v.currentTime + P.len))}`; };
+  const lines = (q) => {
+    const src = P.src === "movie" && mv ? mv.lines || [] : [];
+    const ql = q.trim().toLowerCase();
+    const hit = (ql ? src.filter((x) => x.text.toLowerCase().includes(ql)) : src).slice(0, 300);
+    $("#pkLines").innerHTML = P.src !== "movie" ? `<p class="small">${L("ဒီ video ကို ကြည့်ပြီး နေရာရွေးပါ", "Scrub this video to choose a spot")}</p>` :
+      hit.map((x) => `<button class="pk-line" data-t="${x.start}"><b>${fmt(x.start)}</b><span>${esc(x.text)}</span></button>`).join("") || `<p class="small">${L("မတွေ့ပါ", "Nothing found")}</p>`;
+    $$(".pk-line").forEach((b) => b.onclick = () => { v.currentTime = +b.dataset.t; v.play().catch(() => {}); });
+  };
+  v.addEventListener("timeupdate", upd); v.addEventListener("loadedmetadata", () => { v.currentTime = P.src === c.src ? c.in : 0; upd(); });
+  $("#pkPlay").onclick = () => (v.paused ? v.play() : v.pause());
+  v.addEventListener("play", () => $("#pkPlay").textContent = "❚❚"); v.addEventListener("pause", () => $("#pkPlay").textContent = "▶");
+  $("#pkScrub").oninput = (e) => { v.currentTime = +e.target.value / 1000 * dur(); };
+  if ($("#pkFind")) $("#pkFind").oninput = (e) => { if (P.src !== "movie") setSrc("movie"); else lines(e.target.value); };
+  $$(".pick-src button").forEach((b) => b.onclick = () => setSrc(b.dataset.s));
+  const close = () => { v.pause(); wrap.classList.remove("in"); setTimeout(() => wrap.remove(), 200); };
+  $("#pkX").onclick = close; wrap.onclick = (e) => { if (e.target === wrap) close(); };
+  $("#pkUse").onclick = () => {
+    const a = Math.min(v.currentTime, Math.max(0, dur() - 0.2));
+    change(() => { const cc = E.clips[k]; cc.src = P.src; cc.in = +a.toFixed(3); cc.out = +Math.min(dur(), a + P.len).toFixed(3); });
+    if (P.src === "movie" && !$("#edVid2").getAttribute("src")) $("#edVid2").src = mv.url;
+    close(); renderPanel(); seek(clipStarts()[k] + 0.01);
+  };
+  setSrc(c.src === "movie" && mv ? "movie" : "self");
+  requestAnimationFrame(() => wrap.classList.add("in"));
 }
 
 // ---------------------------------------------------------------- side panels
@@ -485,6 +858,10 @@ function renderPanel() {
   let h = "";
   if (E.tab === "steps") {
     h = stepsHTML();
+  } else if (E.tab === "clips") {
+    h = clipsHTML();
+  } else if (E.tab === "fx") {
+    h = fxHTML();
   } else if (E.tab === "text") {
     h = `<div class="ed-voicebar${E.voiceDirty ? " show" : ""}" id="edVoiceBar"><span>🎙️ ${L("စာသား ပြောင်းထားလို့ အသံကို update လုပ်ရမယ်", "Text changed — update the voice")}</span><button class="mini ok" id="edRevoice">${L("အသံ Update", "Update voice")}</button></div>
       <button class="ed-recall" id="edRecAll"><i>🎙️</i><span><b>${L("ကိုယ့်အသံနဲ့ သွင်းမယ်", "Record with my own voice")}</b>
@@ -503,7 +880,9 @@ function renderPanel() {
       <label class="ed-sl"><span>${L("အမြင့်", "Height")}<b data-v="sub_margin">${o.sub_margin === "auto" ? L("အလိုအလျောက်", "Auto") : o.sub_margin}</b></span>
         <input type="range" data-o="sub_margin" min="60" max="1500" step="10" value="${marginPx()}"></label>
       <div class="ed-row"><button class="mini" id="edAutoPos" ${o.sub_margin === "auto" ? "disabled" : ""}>↺ ${L("အလိုအလျောက် နေရာ", "Auto position")}</button><span class="small">${L("Preview ပေါ်က စာတန်းကို ဆွဲပြီးလည်း ရွှေ့လို့ရတယ်", "Tip: drag the caption on the preview")}</span></div>
-      ${sw("sub_animate", L("Pop-in animation", "Pop-in animation"))}
+      <div class="ed-h">${L("စာတန်း animation", "Caption animation")}</div>
+      <div class="ed-tpls">${[["pop", L("Pop", "Pop")], ["karaoke", "Karaoke"], ["words", L("တစ်လုံးချင်း", "Word by word")], ["bounce", L("ပြောနေတဲ့စာ အရောင်", "Bounce")], ["none", L("မရှိ", "None")]]
+        .map(([k, n]) => `<button class="ed-tpl t-${k}${(o.sub_template || (o.sub_animate ? "pop" : "none")) === k ? " on" : ""}" data-tpl="${k}"><span><em>ဒီ</em>&nbsp;<em>ကား</em>&nbsp;<em>ကြည့်</em></span><small>${n}</small></button>`).join("")}</div>
       <div class="ed-h">Hook ${L("ခေါင်းစဉ်", "title")}</div>
       ${sw("hook_title", L("အစ ပိုင်းမှာ ခေါင်းစဉ်ကြီး ပြမယ်", "Big title at the start"))}
       ${slider("hook_seconds", L("ပြမယ့်ကြာချိန်", "Show for"), 1, 10, 0.5, (v) => v + "s")}`;
@@ -539,7 +918,82 @@ function renderPanel() {
       <button class="mini" id="trReset">↺ ${L("အစအဆုံး အပြည့်", "Full length")}</button>`;
   }
   p.innerHTML = h;
-  if (E.tab === "steps") bindSteps(); else bindPanel();
+  if (E.tab === "steps") bindSteps(); else if (E.tab === "clips") bindClips(); else if (E.tab === "fx") bindFx(); else bindPanel();
+}
+
+// ---------------------------------------------------------------- Clip tab
+const chipRow = (key, cur, items) => `<div class="ed-chips">${items.map(([v, n]) => `<button class="ed-chip${String(cur) === String(v) ? " on" : ""}" data-${key}="${v}">${n}</button>`).join("")}</div>`;
+function clipsHTML() {
+  const k = E.selClip >= 0 ? E.selClip : (clipAt(E.t) || { k: 0 }).k, c = E.clips[k], st = clipStarts();
+  if (!c) return "";
+  const srcName = c.src === "movie" ? L("ဇာတ်ကား", "Movie") : L("ဒီ video", "This video");
+  return `<div class="cl-head"><b>Clip ${k + 1} / ${E.clips.length}</b><span class="small">${fmt(st[k])} → ${fmt(st[k] + clen(c))} · ${clen(c).toFixed(1)}s</span></div>
+    <button class="cl-pick" id="clPick"><span class="cl-src">${srcName}</span><span><b>${L("ပုံရိပ် ပြောင်းမယ်", "Change footage")}</b><small>${fmt(c.in)} – ${fmt(c.out)} ${E.srcs.movie ? L("· ဇာတ်ကားထဲက ဘယ်အခန်းမဆို ရွေးလို့ရ", "· pick any scene in the movie") : ""}</small></span><span class="go-arrow">→</span></button>
+    <div class="ed-h">${L("အမြန်နှုန်း", "Speed")}</div>${chipRow("speed", c.speed, [[0.5, "0.5×"], [0.75, "0.75×"], [1, "1×"], [1.25, "1.25×"], [1.5, "1.5×"], [2, "2×"], [3, "3×"]])}
+    <div class="ed-h">${L("ရွေ့လျား (Zoom)", "Camera move")}</div>${chipRow("zoom", c.zoom, [["none", L("မရှိ", "None")], ["in", L("ချဲ့", "Zoom in")], ["out", L("ချုံ့", "Zoom out")], ["left", "Pan ←"], ["right", "Pan →"]])}
+    <div class="ed-h">${L("ဝင်ပုံ (Transition)", "How it starts")}</div>${chipRow("trans", c.trans, [["cut", L("တန်းဖြတ်", "Cut")], ["fade", "Fade"], ["flash", "Flash"], ["punch", "Punch"], ["blur", "Blur"]])}
+    <label class="ed-sl"><span>${L("ဒီ clip ရဲ့ မူရင်းအသံ", "This clip's own sound")}<b>${Math.round((c.vol ?? 1) * 100)}%</b></span><input type="range" id="clVol" min="0" max="2" step="0.05" value="${c.vol ?? 1}"></label>
+    <div class="ed-row"><button class="mini" id="clSplit">${L("ဒီနေရာမှာ ဖြတ်", "Split here")} (S)</button><button class="mini" id="clDup">${L("ပွား", "Duplicate")}</button>
+      ${E.clips.length > 1 ? `<button class="mini danger" id="clDel">${L("ဖျက်", "Delete")}</button>` : ""}</div>
+    <div class="ed-h">${L("Clip အားလုံး", "All clips")}</div>
+    <div class="cl-list">${E.clips.map((x, j) => `<button class="cl-row${j === k ? " on" : ""}" data-clip="${j}"><b>${j + 1}</b><span>${x.src === "movie" ? "🎞 " : ""}${fmt(x.in)}–${fmt(x.out)}</span><small>${clen(x).toFixed(1)}s${x.speed !== 1 ? " · " + x.speed + "×" : ""}</small></button>`).join("")}</div>
+    <p class="small">${L("Timeline ပေါ်မှာ clip ကို ဆွဲပြီး နေရာရွှေ့၊ အစွန်းကို ဆွဲပြီး တို/ရှည်၊ S နဲ့ ဖြတ်။ ⌘/Ctrl + scroll = zoom", "On the timeline: drag a clip to reorder, drag its edges to trim, S to split. ⌘/Ctrl + scroll zooms.")}</p>
+    ${E.clips.length > 1 || !E.clips[0] || E.clips[0].src !== "self" ? `<button class="mini" id="clReset">↺ ${L("မူရင်း video အတိုင်း ပြန်ထား", "Back to the original video")}</button>` : ""}`;
+}
+function bindClips() {
+  const k = E.selClip >= 0 ? E.selClip : (clipAt(E.t) || { k: 0 }).k, c = E.clips[k]; if (!c) return;
+  const setC = (fn) => { change(fn); renderPanel(); };
+  $("#clPick").onclick = () => openPicker(k);
+  $$("[data-speed]").forEach((b) => b.onclick = () => setC(() => { c.speed = +b.dataset.speed; }));
+  $$("[data-zoom]").forEach((b) => b.onclick = () => { setC(() => { c.zoom = b.dataset.zoom; }); seek(clipStarts()[k] + 0.01); play(); });
+  $$("[data-trans]").forEach((b) => b.onclick = () => { setC(() => { c.trans = b.dataset.trans; }); seek(clipStarts()[k] + 0.01); play(); });
+  $("#clVol").oninput = (e) => { change(() => { c.vol = +e.target.value; }, { coalesce: "cv" + k }); e.target.previousElementSibling.querySelector("b").textContent = Math.round(c.vol * 100) + "%"; };
+  $("#clSplit").onclick = splitAtPlayhead; $("#clDup").onclick = () => { E.selClip = k; duplicateSelected(); };
+  if ($("#clDel")) $("#clDel").onclick = () => { E.selClip = k; deleteSelected(); };
+  $$("[data-clip]").forEach((b) => b.onclick = () => { const j = +b.dataset.clip; E.selClip = j; seek(clipStarts()[j] + 0.01); renderPanel(); renderTimeline(); });
+  if ($("#clReset")) $("#clReset").onclick = () => { change(() => { E.clips = [newClip("self", 0, E.probe.duration)]; }); E.selClip = 0; renderPanel(); };
+}
+// ---------------------------------------------------------------- Effect tab (text and shapes on top)
+const OV_KINDS = () => [["text", L("စာ", "Text")], ["arrow", L("မြှား", "Arrow")], ["circle", L("အဝိုင်း", "Circle")], ["box", L("ဘောင်", "Box")], ["highlight", L("အရောင်ခြယ်", "Highlight")]];
+function fxHTML() {
+  const v = E.ovs[E.selOv];
+  let h = `<div class="ed-h">${L("ထည့်မယ်", "Add")}</div><div class="fx-add">${OV_KINDS().map(([k, n]) => `<button class="fx-btn" data-add="${k}">${SVG[k === "text" ? "textadd" : k]}<span>${n}</span></button>`).join("")}</div>
+    <p class="small">${L("Playhead ရှိတဲ့နေရာကနေ ၃ စက္ကန့် ပေါ်မယ်။ Preview ပေါ်မှာ ဆွဲရွှေ့၊ ထောင့်ကနေ ချဲ့။", "Appears for 3 s from the playhead. Drag it on the preview; drag the corner to resize.")}</p>`;
+  if (v) {
+    h += `<div class="fx-edit"><div class="cl-head"><b>${OV_KINDS().find((x) => x[0] === v.kind)[1]}</b><span class="small">${fmt(v.start)} → ${fmt(v.end)}</span></div>
+      ${v.kind === "text" ? `<label class="ed-field"><span>${L("စာ", "Text")}</span><textarea id="fxText" rows="2">${esc(v.text || "")}</textarea></label>
+        <label class="ed-sw"><span>${L("အမည်းဘောက်စ် နောက်ခံ", "Dark box behind")}</span><input type="checkbox" id="fxBoxed" ${v.boxed ? "checked" : ""}></label>` : ""}
+      <div class="ed-h">${L("အရောင်", "Colour")}</div>
+      <div class="ed-colors">${["#FFD43B", "#FFFFFF", "#FF5A4E", "#4DE1FF", "#7CFF9B", "#FF8FD8", "#000000"].map((c) => `<button class="ed-col${(v.color || "").toUpperCase() === c ? " on" : ""}" data-fxcol="${c}" style="--c:${c}"></button>`).join("")}</div>
+      ${v.kind === "text" ? `<label class="ed-sl"><span>${L("အရွယ်", "Size")}<b>${v.size}</b></span><input type="range" id="fxSize" min="30" max="200" value="${v.size}"></label>`
+        : `<label class="ed-sl"><span>${L("အကျယ်", "Width")}<b>${Math.round(v.w * 100)}%</b></span><input type="range" id="fxW" min="0.03" max="1" step="0.01" value="${v.w}"></label>
+           ${v.kind !== "arrow" ? `<label class="ed-sl"><span>${L("အမြင့်", "Height")}<b>${Math.round(v.h * 100)}%</b></span><input type="range" id="fxH" min="0.02" max="0.6" step="0.005" value="${v.h}"></label>` : ""}
+           ${v.kind !== "highlight" ? `<label class="ed-sl"><span>${L("မျဉ်းအထူ", "Thickness")}<b>${v.thick}</b></span><input type="range" id="fxTh" min="6" max="40" value="${v.thick || 12}"></label>` : ""}`}
+      <label class="ed-sl"><span>${L("လှည့်", "Rotate")}<b>${Math.round(v.rot || 0)}°</b></span><input type="range" id="fxRot" min="-180" max="180" value="${((v.rot || 0) + 540) % 360 - 180}"></label>
+      <div class="ed-h">Animation</div>${chipRow("anim", v.anim, [["pop", "Pop"], ["fade", "Fade"], ["slide", "Slide"], ["pulse", L("ခုန်", "Pulse")], ["none", L("မရှိ", "None")]])}
+      <div class="ed-row"><button class="mini" id="fxFrom">⇤ ${L("ဒီကနေ စ", "Start here")}</button><button class="mini" id="fxTo">${L("ဒီမှာ ဆုံး", "End here")} ⇥</button>
+        <button class="mini" id="fxDup">${L("ပွား", "Duplicate")}</button><button class="mini danger" id="fxDel">${L("ဖျက်", "Delete")}</button></div></div>`;
+  }
+  if (E.ovs.length) h += `<div class="ed-h">${L("ထည့်ထားတာတွေ", "On this video")}</div><div class="cl-list">${E.ovs.map((o, i) => `<button class="cl-row${i === E.selOv ? " on" : ""}" data-ovsel="${i}"><b>${SVG[o.kind === "text" ? "textadd" : o.kind]}</b><span>${esc(o.kind === "text" ? o.text : OV_KINDS().find((x) => x[0] === o.kind)[1])}</span><small>${fmt(o.start)}</small></button>`).join("")}</div>`;
+  return h;
+}
+function bindFx() {
+  $$("[data-add]").forEach((b) => b.onclick = () => addOverlay(b.dataset.add));
+  $$("[data-ovsel]").forEach((b) => b.onclick = () => { const i = +b.dataset.ovsel; selectOv(i); seek(E.ovs[i].start + 0.3); });
+  const v = E.ovs[E.selOv]; if (!v) return;
+  const live = (fn, key) => (e) => { change(() => fn(e), { coalesce: "ov" + E.selOv + key }); const b = e.target.previousElementSibling && e.target.previousElementSibling.querySelector("b"); if (b) b.textContent = key === "w" || key === "h" ? Math.round(v[key] * 100) + "%" : key === "rot" ? Math.round(v.rot) + "°" : v[key === "th" ? "thick" : key]; };
+  if ($("#fxText")) { autoGrow($("#fxText")); $("#fxText").oninput = (e) => { autoGrow(e.target); change(() => { v.text = e.target.value; }, { coalesce: "ovt" + E.selOv }); }; }
+  if ($("#fxBoxed")) $("#fxBoxed").onchange = (e) => change(() => { v.boxed = e.target.checked; });
+  $$("[data-fxcol]").forEach((b) => b.onclick = () => { change(() => { v.color = b.dataset.fxcol; }); $$("[data-fxcol]").forEach((x) => x.classList.toggle("on", x === b)); });
+  if ($("#fxSize")) $("#fxSize").oninput = live((e) => { v.size = +e.target.value; }, "size");
+  if ($("#fxW")) $("#fxW").oninput = live((e) => { v.w = +e.target.value; }, "w");
+  if ($("#fxH")) $("#fxH").oninput = live((e) => { v.h = +e.target.value; }, "h");
+  if ($("#fxTh")) $("#fxTh").oninput = live((e) => { v.thick = +e.target.value; }, "th");
+  $("#fxRot").oninput = live((e) => { v.rot = +e.target.value; }, "rot");
+  $$("[data-anim]").forEach((b) => b.onclick = () => { change(() => { v.anim = b.dataset.anim; }); renderPanel(); seek(v.start + 0.01); play(); });
+  $("#fxFrom").onclick = () => { change(() => { const d = v.end - v.start; v.start = +E.t.toFixed(2); v.end = +(v.start + d).toFixed(2); }); renderPanel(); };
+  $("#fxTo").onclick = () => { change(() => { v.end = Math.max(v.start + 0.2, +E.t.toFixed(2)); }); renderPanel(); };
+  $("#fxDup").onclick = duplicateSelected; $("#fxDel").onclick = deleteSelected;
 }
 
 // ---------------------------------------------------------------- Steps (the whole pipeline, each with Open / Redo)
@@ -633,6 +1087,7 @@ function bindPanel() {
       if (k === "voice") refreshPanelBits();
     });
   });
+  $$("[data-tpl]", p).forEach((b) => b.onclick = () => { change(() => { E.opts.sub_template = b.dataset.tpl; E.opts.sub_animate = b.dataset.tpl !== "none"; }); $$("[data-tpl]", p).forEach((x) => x.classList.toggle("on", x === b)); if (!E.playing) { const a = activeSub(E.t); seek(a ? a.start + 0.05 : E.t); play(); } });
   $$("[data-style]", p).forEach((b) => b.onclick = () => { change(() => { E.opts.sub_style = b.dataset.style; }); $$("[data-style]", p).forEach((x) => x.classList.toggle("on", x === b)); });
   $$("[data-col]", p).forEach((b) => b.onclick = () => { change(() => { E.opts.sub_color = b.dataset.col; }); $$(".ed-col", p).forEach((x) => x.classList.toggle("on", x === b)); });
   if ($("#edColPick")) $("#edColPick").oninput = (e) => change(() => { E.opts.sub_color = e.target.value.toUpperCase(); }, { coalesce: "col" });
@@ -661,8 +1116,8 @@ function bindPanel() {
   }));
   // blur tab
   $$("[data-sel]", p).forEach((r) => r.onclick = (e) => { if (e.target.closest("button")) return; const i = +r.dataset.sel; selectReg(i, false); seek(E.regs[i].start + 0.01); });
-  $$("[data-from]", p).forEach((b) => b.onclick = () => { const i = +b.dataset.from; change(() => { E.regs[i].start = +E.t.toFixed(2); if (E.regs[i].end <= E.regs[i].start) E.regs[i].end = E.total + 1; }); renderPanel(); });
-  $$("[data-to]", p).forEach((b) => b.onclick = () => { const i = +b.dataset.to; change(() => { E.regs[i].end = Math.max(E.regs[i].start + 0.2, +E.t.toFixed(2)); }); renderPanel(); });
+  $$("[data-from]", p).forEach((b) => b.onclick = () => { const i = +b.dataset.from; change(() => { E.regs[i].start = +srcTimeNow().toFixed(2); if (E.regs[i].end <= E.regs[i].start) E.regs[i].end = E.total + 1; }); renderPanel(); });
+  $$("[data-to]", p).forEach((b) => b.onclick = () => { const i = +b.dataset.to; change(() => { E.regs[i].end = Math.max(E.regs[i].start + 0.2, +srcTimeNow().toFixed(2)); }); renderPanel(); });
   $$("[data-rdel]", p).forEach((b) => b.onclick = () => delReg(+b.dataset.rdel));
   if ($("#blAdd")) $("#blAdd").onclick = () => addReg({ x: 0.2, y: 0.42, w: 0.6, h: 0.1 });
   if ($("#blAddBottom")) $("#blAddBottom").onclick = () => addReg({ x: 0.03, y: 0.70, w: 0.94, h: 0.17, start: 0 });
@@ -687,7 +1142,7 @@ function selectReg(i, openTab) {
   renderTimeline(); drawOverlay();
 }
 function addReg(r) {
-  change(() => E.regs.push({ start: +E.t.toFixed(2), end: E.total + 1, kind: "manual", ...r }));
+  change(() => E.regs.push({ start: +srcTimeNow().toFixed(2), end: E.probe.duration + 1, kind: "manual", ...r }));
   E.selReg = E.regs.length - 1; if (E.tab !== "blur") setTab("blur"); else renderPanel(); drawOverlay();
 }
 function delReg(i) { change(() => E.regs.splice(i, 1)); E.selReg = -1; renderPanel(); }
@@ -847,7 +1302,7 @@ function wrapLines(ctx, text, maxW) {
     const parts = []; let cur = ""; for (const ch of [...l]) { if (ctx.measureText(cur + ch).width > maxW && cur) { parts.push(cur); cur = ch; } else cur += ch; } if (cur) parts.push(cur); return parts; });
 }
 function renderFrame(st, W = 270) {
-  const H = Math.round(W * 16 / 9), k = W / OUT_W, v = $("#edVid");
+  const H = Math.round(W * 16 / 9), k = W / OUT_W, ca = clipAt(Math.min(E.t, Math.max(0, E.vtotal - 0.001))), v = vidFor(ca ? ca.c.src : "self");
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const ctx = c.getContext("2d"), o = st.opts, t = E.t;
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
@@ -856,7 +1311,7 @@ function renderFrame(st, W = 270) {
   try {
     if (!near) { ctx.save(); ctx.filter = "blur(10px) brightness(0.55)"; const s2 = Math.max(W / w, H / h); ctx.drawImage(v, (W - w * s2) / 2, (H - h * s2) / 2, w * s2, h * s2); ctx.restore(); }
     ctx.drawImage(v, vx, vy, vw, vh);
-    if (o.blur_text) st.regs.forEach((r) => { if (t < r.start || t > r.end) return;
+    if (o.blur_text) st.regs.forEach((r) => { if (!regionOn(r, ca)) return;
       ctx.save(); ctx.beginPath(); ctx.rect(vx + r.x * vw, vy + r.y * vh, r.w * vw, r.h * vh); ctx.clip(); ctx.filter = "blur(7px)"; ctx.drawImage(v, vx, vy, vw, vh); ctx.restore(); });
   } catch (e) { /* video not ready */ }
   if (o.logo && E.logoImg && E.logoImg.complete && E.logoImg.naturalWidth) {
@@ -980,7 +1435,7 @@ async function aiAsk(text) {
   let res;
   try {
     res = await api("/api/assist", { json: { message: text, history: E.chat.slice(-8), point, frame,
-      state: { segments: E.segs, regions: E.regs, options: E.opts, title: E.title, caption: E.caption, duration: E.total } } });
+      state: { segments: E.segs, regions: E.regs, options: E.opts, title: E.title, caption: E.caption, duration: E.total, clips: E.clips, overlays: E.ovs } } });
   } catch (e) {
     clearInterval(tT); typing.remove(); aiBubble("ai err", "⚠️ " + tr(e.message));
     E.aiBusy = false; $("#aiSend").disabled = false; return;
@@ -1029,7 +1484,7 @@ const KEY_NAMES = () => ({ font_size: L("စာတန်း အရွယ်", "C
   logo_opacity: L("Logo ကြည်လင်မှု", "Logo opacity"), trim_start: L("အစ ဖြတ်", "Trim start"), trim_end: L("အဆုံး", "Trim end") });
 const TAB_OF = { font_size: "style", sub_style: "style", sub_color: "style", sub_margin: "style", subtitles: "style", sub_animate: "style", hook_title: "style", hook_color: "style",
   hook_seconds: "style", blur_text: "blur", voice: "audio", orig_volume: "audio", music: "audio", music_volume: "audio", duck: "audio", logo: "logo", logo_pos: "logo",
-  logo_width: "logo", logo_opacity: "logo", trim_start: "trim", trim_end: "trim" };
+  logo_width: "logo", logo_opacity: "logo", trim_start: "trim", trim_end: "trim", sub_template: "style" };
 const showV = (k, v) => (typeof v === "boolean" ? (v ? "ON" : "OFF") : k.includes("volume") || k === "logo_opacity" || k === "orig_volume" ? pctTxt(v) : k.startsWith("trim") ? fmt(v) : v === "" ? L("ပုံမှန်", "default") : String(v));
 async function applyOp(op, list) {
   const li = document.createElement("li"); let target = null;
@@ -1064,6 +1519,18 @@ async function applyOp(op, list) {
   } else if (op.op === "title") {
     const old = E.title; E.title = op.text; if (E.tab !== "text") setTab("text"); else renderPanel();
     li.innerHTML = `<b>Hook</b> <s>${esc(old)}</s> → <em>${esc(op.text)}</em>`; target = $("#edTitle")?.closest("label");
+  } else if (op.op === "overlay_add") {
+    const { op: _o, ...ov } = op; E.ovs.push({ id: Math.random().toString(36).slice(2, 10), thick: 12, ...ov }); E.selOv = E.ovs.length - 1;
+    if (E.tab !== "fx") setTab("fx"); else renderPanel(); seek(ov.start + 0.3);
+    li.innerHTML = `＋ <b>${esc((OV_KINDS().find((x) => x[0] === ov.kind) || [0, ov.kind])[1])}</b> <em>${fmt(ov.start)}–${fmt(ov.end)}</em>`; target = $(".fx-edit");
+  } else if (op.op === "overlay_set") {
+    const { op: _o, i, ...ch } = op; Object.assign(E.ovs[i], ch); E.selOv = i; if (E.tab !== "fx") setTab("fx"); else renderPanel(); seek(E.ovs[i].start + 0.3);
+    li.innerHTML = `<b>${esc((OV_KINDS().find((x) => x[0] === E.ovs[i].kind) || [0, ""])[1])} #${i + 1}</b> → <em>${esc(Object.keys(ch).join(", "))}</em>`; target = $(".fx-edit");
+  } else if (op.op === "overlay_delete") {
+    li.innerHTML = `<b>${esc((OV_KINDS().find((x) => x[0] === E.ovs[op.i].kind) || [0, ""])[1])} #${op.i + 1}</b> ${L("ဖျက်", "removed")}`; E.ovs.splice(op.i, 1); E.selOv = -1; if (E.tab === "fx") renderPanel();
+  } else if (op.op === "clip_set") {
+    const { op: _o, i, ...ch } = op; const c = E.clips[i]; Object.assign(c, ch); E.selClip = i; if (E.tab !== "clips") setTab("clips"); else renderPanel(); seek(clipStarts()[i] + 0.01);
+    li.innerHTML = `<b>Clip ${i + 1}</b> → <em>${esc(Object.entries(ch).map(([k, v]) => k === "speed" ? v + "×" : v).join(" · "))}</em>`; target = $(".cl-head");
   } else if (op.op === "caption") {
     E.caption = op.text; E.showPost = true; if (E.tab !== "steps") setTab("steps"); else renderPanel();
     li.innerHTML = `📝 ${L("Post စာ", "Post caption")} → <em>${esc(op.text.slice(0, 60))}</em>`; target = $("#stPost");
