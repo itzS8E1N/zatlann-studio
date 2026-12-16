@@ -480,14 +480,11 @@ header::before { background: linear-gradient(var(--bg) 55%, color-mix(in srgb, v
 .tabbar, .seg-ctl.glass { background: color-mix(in srgb, var(--surface) 82%, transparent);
   -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); }
 
-/* tab bar: the active tab gets a subtitle-yellow bar, not a filled pill */
-.tabbar button { color: var(--mute); }
-.tabbar button.on { color: var(--text); }
-.tabbar button.on svg { fill: none; }
-.tabbar svg .fill { fill: currentColor; }
-.tab-ind { background: transparent; box-shadow: none; }
-.tab-ind::after { content: ""; position: absolute; left: 50%; bottom: 1px; width: 22px; height: 3px; margin-left: -11px; border-radius: 3px;
-  background: var(--accent); box-shadow: 0 0 12px var(--accent-glow); }
+/* tab bar: the sliding pill, as before */
+.tabbar button { color: var(--text); }
+.tabbar button.on { color: var(--accent-text); }
+.tabbar button.on svg { fill: var(--accent-soft); }
+.tab-ind { background: var(--surface-2); box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-sm); }
 
 /* segmented controls: inner radius = outer radius - padding */
 .seg-ind { background: var(--surface); box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-sm); }
