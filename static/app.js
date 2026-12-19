@@ -224,6 +224,32 @@ $("#rUrl").onkeydown = (e) => { if (e.key === "Enter") $("#rStart").click(); };
 // ================= config / voices =================
 const vname = (v) => (LANG === "en" ? v.name_en || v.name : v.name);
 async function loadConfig() { CFG = await api("/api/config"); fillConfig(); }
+// header chip: which AI will write right now (Creatory's "Claude connected")
+function aiChip() {
+  const st = CFG.settings, prov = st.ai_provider || "auto", model = (st.claude_model || "").replace("claude-", "").replace(/-(\d)-(\d)$/, " $1.$2").replace(/^./, (c) => c.toUpperCase());
+  let who = "", ok = true;
+  if (CFG.mock) who = "Test mode";
+  else if (prov === "gemini") { who = "Gemini"; ok = !!CFG.gemini; }
+  else if (prov === "claude" && CFG.claude) who = "Claude API · " + model;
+  else if (CFG.claude_code) who = "Claude Code · " + model;
+  else if (CFG.gemini) who = "Gemini";
+  else if (CFG.claude) who = "Claude API · " + model;
+  else { who = L("AI မချိတ်ရသေး", "No AI connected"); ok = false; }
+  const c = $("#aiChip"); c.classList.toggle("off", !ok);
+  const t = $("#aiChipT"); if (t.textContent !== who) swapText(t, who);
+  c.title = ok ? L("AI ချိတ်ထားပြီ", "AI connected") + " — " + who : L("Settings မှာ AI ချိတ်ပါ", "Connect an AI in Settings");
+}
+// text state swap with a soft blur (from the 20-transitions video)
+function swapText(el, txt) {
+  if (REDUCE.matches || !el.textContent) { el.textContent = txt; return; }
+  el.classList.add("swap-out");
+  setTimeout(() => { el.textContent = txt; el.classList.remove("swap-out"); el.classList.add("swap-in"); setTimeout(() => el.classList.remove("swap-in"), 260); }, 140);
+}
+$("#aiChip").onclick = () => { showTab("settings"); setTimeout(() => { const c = $("#aiTrans"); if (c) c.closest(".card").scrollIntoView({ behavior: "smooth", block: "start" }); }, 250); };
+$("#saveFolderGo").onclick = () => busyBtn($("#saveFolderGo"), async () => {
+  try { await api("/api/settings", { json: { auto_save: $("#autoSave").checked, save_folder: $("#saveFolder").value.trim() } }); toast(L("သိမ်းပြီးပါပြီ", "Saved")); loadConfig(); }
+  catch (e) { toast(e.message, true); }
+});
 function fillConfig() {
   if (!CFG) return;
   const opts = CFG.voices.map((v) => `<option value="${v.id}" ${v.ready ? "" : "disabled"}>${esc(vname(v))}${v.ready ? "" : L(" (Gemini key လို)", " (needs Gemini key)")}</option>`).join("");
@@ -232,6 +258,9 @@ function fillConfig() {
   $$(".musicSel").forEach((s) => { const cur = s.value; s.innerHTML = mus; s.value = cur; });
   $("#musicList").innerHTML = CFG.music.map((m) => `<li>${esc(m)}</li>`).join("") || `<li>${L("မရှိသေး", "None yet")}</li>`;
   const st = CFG.settings;
+  aiChip();
+  $("#saveCard").classList.toggle("hide", !CFG.local);
+  if (CFG.local) { $("#autoSave").checked = st.auto_save !== false; $("#saveFolder").value = st.save_folder || ""; }
   $("#logoPos").value = st.logo_pos; $("#logoWidth").value = st.logo_width; $("#logoOpacity").value = st.logo_opacity; $("#logoOpacity").oninput();
   $("#defVoice").value = st.default_voice;
   if (CFG.has_logo) { const u = "/assets/logo.png?" + Date.now(); $("#logoImg").src = u; $("#hdrLogo").src = u; $("#hdrLogo").style.display = "block"; $("#hdrDot").style.display = "none"; }
@@ -259,7 +288,9 @@ async function preview(voice, text, btn) {
   } catch (e) { toast(L("အသံ နမူနာ မရပါ: ", "Couldn't play the sample: ") + tr(e.message), true); }
   if (btn) btn.innerHTML = old;
 }
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-preview]"); if (b) preview($("#" + b.dataset.preview).value, null, b); });
+document.addEventListener("click", (e) => {
+  const rv = e.target.closest("[data-reveal]");
+  if (rv) { api(`/api/recap/${rv.dataset.reveal}/reveal`, { method: "POST" }).catch((er) => toast(er.message, true)); return; } const b = e.target.closest("[data-preview]"); if (b) preview($("#" + b.dataset.preview).value, null, b); });
 
 // ================= settings =================
 $("#aiSave").onclick = (e) => busyBtn(e.currentTarget, async () => {
@@ -311,7 +342,7 @@ const statusText = (s) => ({
   queued: L("စောင့်နေ", "Queued"), running: L("လုပ်နေတယ်", "Working"), done: L("ပြီးပြီ ✅", "Done ✅"), ready: L("အဆင်သင့်", "Ready"),
   waiting_vids: L("Google Vids စောင့်နေ", "Waiting for Google Vids"), error: L("အမှား", "Error"), need_choice: L("ရွေးပေးပါ", "Choose"), review_script: L("Script စစ်ပါ", "Check script"), stopped: L("ရပ်ထား", "Stopped"),
 }[s] || s);
-const STATUS_HTML = `<div class="status"><span class="pill"></span><span class="spinner"></span><b class="msg"></b></div>
+const STATUS_HTML = `<div class="status"><span class="pill"></span><span class="spinner"></span><b class="msg"></b><span class="pct"></span></div>
   <div class="prog"><i></i></div><div class="steps"></div><p class="errline"></p>
   <details class="logbox"><summary>Log</summary><div class="log"></div></details>`;
 function patchStatus(root, s, stages, names) {
@@ -321,7 +352,14 @@ function patchStatus(root, s, stages, names) {
   const pill = $(".pill", root); pill.className = "pill " + s.status; pill.textContent = statusText(s.status);
   $(".spinner", root).style.display = busy ? "" : "none";
   const msg = tr(s.message || "") + (busy && s.progress_label ? ` · ${s.progress_label}` : "");
-  const m = $(".msg", root); if (m.textContent !== msg) { m.textContent = msg; m.classList.remove("flash"); void m.offsetWidth; m.classList.add("flash"); }
+  const m = $(".msg", root); if (m.dataset.t !== msg) { m.dataset.t = msg; swapText(m, msg); }
+  // number pop-in: only the digits that changed jump in, one after another
+  const pc = $(".pct", root), pv = busy && s.progress != null ? Math.round(s.progress) + "%" : "";
+  if (pc.dataset.v !== pv) {
+    const old = pc.dataset.v || "";
+    pc.innerHTML = [...pv].map((d, i) => `<i${old[i] !== d || old.length !== pv.length ? ` class="pop" style="animation-delay:${i * 45}ms"` : ""}>${d}</i>`).join("");
+    pc.dataset.v = pv;
+  }
   const prog = $(".prog", root);
   prog.classList.toggle("on", busy);
   prog.classList.toggle("indet", busy && (s.progress === null || s.progress === undefined));
@@ -330,8 +368,11 @@ function patchStatus(root, s, stages, names) {
   const st = $(".steps", root);
   if (st.children.length !== stages.length) st.innerHTML = stages.map((x) => `<span data-s="${x}"></span>`).join("");
   [...st.children].forEach((el, i) => {
-    el.textContent = nm[stages[i]] || stages[i];
-    el.className = i < idx || s.status === "done" ? "past" : i === idx && s.status !== "done" ? "cur" : "";
+    const cls = i < idx || s.status === "done" ? "past" : i === idx && s.status !== "done" ? (busy ? "cur run" : "cur") : "";
+    const key = cls + "|" + (nm[stages[i]] || stages[i]);
+    if (el.dataset.k === key) return;
+    el.dataset.k = key; el.className = cls;
+    el.innerHTML = `<i class="sdot">${cls === "past" ? '<svg viewBox="0 0 16 16"><path d="M4 8.4l2.6 2.6L12 5.5"/></svg>' : ""}</i><b>${esc(nm[stages[i]] || stages[i])}</b>`;
   });
   const er = $(".errline", root), errTxt = s.status === "error" ? "❌ " + tr(s.error) : "";
   if (er.dataset.t !== errTxt + s.id) {
@@ -374,6 +415,19 @@ $$("#rKind button").forEach((b) => b.onclick = () => setKind(b.dataset.k));
 setKind(KIND, false);
 window.addEventListener("load", () => setKind(KIND, false));
 function movieOptions() { return { ...recapOptions(), parts: +$("#mParts").value, part_sec: +$("#mSec").value, review_script: false }; }
+// input clear: the text dissolves piece by piece instead of vanishing
+function dissolveInput(inp) {
+  const txt = inp.value; inp.value = "";
+  if (!txt || REDUCE.matches) return;
+  const cs = getComputedStyle(inp), r = inp.getBoundingClientRect(), host = inp.parentElement.getBoundingClientRect();
+  const ghost = document.createElement("div"); ghost.className = "dissolve";
+  Object.assign(ghost.style, { left: r.left - host.left + "px", top: r.top - host.top + "px", width: r.width + "px", height: r.height + "px",
+    font: cs.font, paddingLeft: cs.paddingLeft, letterSpacing: cs.letterSpacing });
+  const parts = txt.match(/.{1,6}/g) || [txt];
+  ghost.innerHTML = parts.map((p, i) => `<span style="animation-delay:${i * 22}ms">${esc(p)}</span>`).join("");
+  inp.parentElement.style.position = "relative"; inp.parentElement.appendChild(ghost);
+  setTimeout(() => ghost.remove(), parts.length * 22 + 500);
+}
 function shake(el) { el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake"); setTimeout(() => el.classList.remove("shake"), 520); }
 // peak-end: a short confetti burst that lands on the button
 function confetti(target) {
@@ -400,6 +454,7 @@ $("#rStart").onclick = () => busyBtn($("#rStart"), async () => {
     const base = KIND === "movie" ? "/api/movie" : "/api/recap", opts = KIND === "movie" ? movieOptions() : recapOptions();
     if (f) { const fd = new FormData(); fd.append("file", f); fd.append("options", JSON.stringify(opts)); r = await api(base + "/upload", { method: "POST", body: fd }); }
     else r = await api(base, { json: { url: $("#rUrl").value, options: opts } });
+    if (!f) dissolveInput($("#rUrl"));
     state.recapJob = r.id; store.set("recap", r.id); $("#rFile").value = ""; $("#rFile").onchange({ target: $("#rFile") }); pollRecap();
     setTimeout(() => $("#recapView").scrollIntoView({ behavior: REDUCE.matches ? "auto" : "smooth", block: "start" }), 150);
   } catch (e) { toast(e.message, true); }
@@ -520,7 +575,7 @@ function scriptView(s) {
     <div class="grid"><label>${L("အသံ", "Voice")} <span class="voicebox"><select id="scVoice" class="voiceSel">${$("#rVoice").innerHTML}</select><button class="mini" data-preview="scVoice">▶</button></span></label></div>
     <div class="btns"><button class="ok" id="scGo">🎙️ ${L("ဆက်လုပ် (အသံ → blur → ထုတ်)", "Continue (voice → blur → export)")}</button><button id="scRe">🔄 ${L("Script ပြန်ရေး", "Rewrite script")}</button></div></div>`;
 }
-const coverBlock = (r, name) => r.cover ? `<div class="coverbox"><img src="${r.cover}" alt="cover"><a href="${r.cover}" download="${esc(name)}-cover.jpg"><button class="mini">🖼️ ${L("Cover ပုံ Download", "Download cover")}</button></a></div>` : "";
+const coverBlock = (r, name) => r.cover ? `<div class="coverbox"><div class="tilt tilt-img"><img src="${r.cover}" alt="cover"></div><a href="${r.cover}" download="${esc(name)}-cover.jpg"><button class="mini">🖼️ ${L("Cover ပုံ Download", "Download cover")}</button></a></div>` : "";
 const segRow = (x) => `<div class="seg"><input type="number" step="0.1" value="${(+x.start).toFixed(1)}"><input type="number" step="0.1" value="${(+x.end).toFixed(1)}"><textarea rows="2">${esc(x.text)}</textarea><button class="mini danger" data-del>✕</button></div>`;
 function finalRecapView(s) {
   const r = s.result, sc = r.script || {};
@@ -531,6 +586,7 @@ function finalRecapView(s) {
     <div class="final">
     <div class="media-col"><video src="${r.final}" controls playsinline poster="${r.final_thumb || ""}"></video>${coverBlock(r, (sc.title_my || "video").slice(0, 40))}</div>
     <div class="meta"><a href="${r.final}" download="${esc((sc.title_my || "video").slice(0, 40))}.mp4"><button class="go dl-main">${L("Video Download", "Download video")}</button></a>
+      ${r.saved_to && CFG && CFG.local ? `<p class="saved-to"><span class="okcheck"><svg viewBox="0 0 16 16"><path d="M4 8.4l2.6 2.6L12 5.5"/></svg></span><span>${L("Folder ထဲ သိမ်းပြီး", "Saved to your folder")}<small>${esc(r.saved_to.replace(/^\/Users\/[^/]+/, "~"))}</small></span><button class="mini" data-reveal="${esc(s.id)}">${L("Finder မှာ ပြ", "Show in Finder")}</button></p>` : ""}
       <h3>${esc(sc.title_my || "")}</h3>
       <label>Caption<textarea rows="3" id="capText">${esc(sc.caption || "")}</textarea></label><button class="mini" id="copyCap">📋 Copy</button>
       <details><summary>${L("Cover prompt (Gemini/ChatGPT မှာ ပုံထုတ်ရန်)", "Cover prompt (make it in Gemini/ChatGPT)")}</summary><pre class="small">${esc(sc.thumbnail_prompt || "")}</pre></details>
@@ -567,6 +623,8 @@ function bindRecap(s) {
     $("#scRe").onclick = () => go("rerun", { from: "script", options: { review_script: true } });
   }
   if ($("#reVoiceGo")) {
+    const rv = $("#reVoice"); if (rv && !rv.options.length && CFG) fillConfig();
+    if (rv) rv.value = (s.options || {}).voice || (CFG && CFG.settings.default_voice) || rv.value;
     $("#reVoice").value = s.options.voice;
     $("#copyCap").onclick = () => { navigator.clipboard.writeText($("#capText").value).then(() => toast(L("Copy ပြီး ✅", "Copied ✅")), () => {}); };
     $("#reVoiceGo").onclick = () => go("rerun", { from: "voice", options: { voice: $("#reVoice").value } });
@@ -840,7 +898,7 @@ async function pollThumb() {
   const sig = urls.join("|") + busy + LANG;
   if (box.dataset.sig !== sig) {
     box.dataset.sig = sig;
-    box.innerHTML = urls.map((u, i) => `<div class="item pop"><img src="${u}" alt="">
+    box.innerHTML = urls.map((u, i) => `<div class="item pop tilt"><img src="${u}" alt="">
         <div class="btns"><a href="${u}" download="thumbnail-${i + 1}.jpg"><button class="mini ok">⬇️ ${L("Download", "Download")}</button></a></div></div>`).join("") +
       (busy ? Array.from({ length: Math.max(0, want - urls.length) }, () => `<div class="item"><div class="ph loading">${L("ထုတ်နေတယ်...", "Making...")}</div></div>`).join("") : "");
   }
@@ -977,3 +1035,15 @@ $("#logoutBtn").onclick = async () => { await fetch("/api/logout", { method: "PO
   // fonts can shift button widths — re-measure the indicators once they load
   (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { moveInd($("#tabbar"), $("#tabbar button.on"), false); moveInd($("#langCtl"), $("#langCtl button.on"), false); moveInd($("#rKind"), $("#rKind button.on"), false); });
 })();
+
+// 3D tilt with a glare that follows the cursor (finished thumbnails, the done video's cover)
+document.addEventListener("pointermove", (e) => {
+  if (REDUCE.matches || e.pointerType !== "mouse") return;
+  const el = e.target.closest && e.target.closest(".tilt");
+  document.querySelectorAll(".tilt.tilting").forEach((x) => { if (x !== el) { x.classList.remove("tilting"); x.style.removeProperty("--rx"); x.style.removeProperty("--ry"); } });
+  if (!el) return;
+  const r = el.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+  el.classList.add("tilting");
+  el.style.setProperty("--rx", ((0.5 - py) * 9).toFixed(2) + "deg"); el.style.setProperty("--ry", ((px - 0.5) * 11).toFixed(2) + "deg");
+  el.style.setProperty("--gx", (px * 100).toFixed(1) + "%"); el.style.setProperty("--gy", (py * 100).toFixed(1) + "%");
+}, { passive: true });

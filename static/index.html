@@ -29,6 +29,7 @@ try {
     <rect class="hole" x="4" y="2.6" width="3.2" height="2.4" rx=".8"/><rect class="hole" x="10.2" y="2.6" width="3.2" height="2.4" rx=".8"/><rect class="hole" x="16.4" y="2.6" width="3.2" height="2.4" rx=".8"/><rect class="hole" x="22.6" y="2.6" width="3.2" height="2.4" rx=".8"/><rect class="hole" x="28.8" y="2.6" width="1.6" height="2.4" rx=".8"/>
     <rect class="hole" x="4" y="21" width="3.2" height="2.4" rx=".8"/><rect class="hole" x="10.2" y="21" width="3.2" height="2.4" rx=".8"/><rect class="hole" x="16.4" y="21" width="3.2" height="2.4" rx=".8"/><rect class="hole" x="22.6" y="21" width="3.2" height="2.4" rx=".8"/><rect class="hole" x="28.8" y="21" width="1.6" height="2.4" rx=".8"/>
     <rect class="screen" x="3" y="7" width="28" height="12" rx="2.5"/><rect class="sub" x="9" y="14" width="16" height="2.6" rx="1.3"/></svg></span><img id="hdrLogo" alt=""><span>ZatLann Studio</span></div>
+  <button class="ai-chip" id="aiChip" title="AI"><i class="ai-dot"></i><span id="aiChipT">AI</span></button>
   <div class="seg-ctl glass" id="langCtl" role="radiogroup" aria-label="Language">
     <span class="seg-ind"></span>
     <button data-lang="my" role="radio">မြန်မာ</button>
@@ -227,6 +228,12 @@ try {
       <span class="keybox"><input type="password" id="aiKey" autocomplete="off" placeholder="sk-ant-..."><button class="mini" id="aiTest" data-en="Test">စမ်းကြည့်</button></span></label>
     <p class="small" id="aiKeyNow"></p>
     <button class="big" id="aiSave" data-en="Save">သိမ်းမယ်</button>
+  </div>
+  <div class="card glass hide" id="saveCard">
+    <h2 data-en="Save finished videos">ပြီးတဲ့ video တွေ သိမ်းမယ့်နေရာ</h2>
+    <label class="sw-row"><span data-en="Copy every finished video into a folder on this Mac">ပြီးတဲ့ video တိုင်းကို ဒီ Mac ထဲက folder မှာ အလိုလို သိမ်းမယ်</span><input type="checkbox" id="autoSave"></label>
+    <label><span data-en="Folder">Folder</span><input id="saveFolder" placeholder="~/Movies/ZatLann Studio"></label>
+    <button class="big" id="saveFolderGo" data-en="Save">သိမ်းမယ်</button>
   </div>
   <div class="card glass">
     <h2>Google Vids</h2>

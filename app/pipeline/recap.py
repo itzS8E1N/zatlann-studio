@@ -1,6 +1,8 @@
 """Function 1: link → download → duplicate check → transcript → Burmese → voice recap → blur text → subtitles → logo → export."""
 import hashlib
 import json
+import os
+import re
 import shutil
 from pathlib import Path
 
@@ -314,6 +316,35 @@ def st_render(job):
                                                 caption_file=job.url(job.dir / "caption.txt"),
                                                 cover=job.url(cover) if cover else None))
     job.log("🎉 ပြီးပါပြီ! Download လုပ်လို့ရပြီ")
+    save_copy(job, out)
+
+
+def save_copy(job, out):
+    """Mac app: put a copy of the finished video in the user's folder (Movies/ZatLann Studio by default)."""
+    if not config.LOCAL_MODE:
+        return
+    st = settings.load()
+    if not st.get("auto_save", True):
+        return
+    folder = Path(os.path.expanduser(st.get("save_folder") or "~/Movies/ZatLann Studio"))
+    s = job.load()
+    title = ((s["result"].get("script") or {}).get("title_my") or s.get("title") or "video").strip()
+    part = (s.get("options") or {}).get("part")
+    if part and f"Part {part}" not in title:
+        title = f"{title} - Part {part}"
+    name = re.sub(r'[\\/:*?"<>|\n\r]+', " ", title).strip()[:80] or "video"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        prev = s["result"].get("saved_to")
+        dest = Path(prev) if prev and Path(prev).parent == folder else folder / f"{name}.mp4"
+        n = 2
+        while dest.exists() and str(dest) != prev:
+            dest = folder / f"{name} ({n}).mp4"; n += 1
+        shutil.copyfile(out, dest)
+        job.mutate(lambda st_: st_["result"].update(saved_to=str(dest)))
+        job.log(f"💾 သိမ်းပြီး: {dest}")
+    except OSError as e:
+        job.log(f"⚠️ Folder ထဲ သိမ်းလို့ မရပါ: {str(e)[:120]}")
 
 
 FUNCS = {"download": st_download, "transcribe": st_transcribe, "check": st_check, "script": st_script,

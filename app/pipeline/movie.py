@@ -14,7 +14,9 @@ from . import media, recap
 STAGES = ["download", "transcribe", "check", "plan", "parts"]
 CHUNK = 600  # seconds of audio per transcription request
 CHILD_KEYS = ("voice", "voice_style", "tone", "music", "music_volume", "orig_volume", "duck", "sub_style", "sub_animate",
-              "font_size", "subtitles", "logo", "blur_text", "blur_bottom", "hook_title")
+              "font_size", "subtitles", "logo", "blur_text", "blur_bottom", "hook_title",
+              # Style keys, so a saved Style reaches every part
+              "sub_color", "sub_margin", "sub_template", "hook_color", "logo_pos", "logo_width", "logo_opacity")
 
 
 def _src(job):
@@ -152,7 +154,7 @@ def _build_part(job, plan, pt, total_parts):
     else:
         copts = {k: o[k] for k in CHILD_KEYS if k in o}
         copts.update(mode="recap", review_script=False, check_duplicates=False, parent=job.id, part=n,
-                     hook_title=o.get("hook_title", True), hook_seconds=3.0)
+                     hook_title=o.get("hook_title", True), hook_seconds=o.get("hook_seconds", 3.0))
         child = jobs.create("recap", title, copts)
         job.mutate(lambda st: st["result"].setdefault("parts", []).append({"n": n, "id": child.id, "title": pt["title_my"]}))
     child.update(status="running", stage="voice", error=None)

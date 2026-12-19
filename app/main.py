@@ -1,5 +1,6 @@
 """ZatLann Studio — web app. Run: uvicorn app.main:app --host 0.0.0.0 --port 8000"""
 import re
+import os
 import shutil
 import time
 from pathlib import Path
@@ -263,7 +264,7 @@ def delete_job(jid: str):
 # ---------------- Function 1: recap ----------------
 
 def _recap_opts(raw):
-    o = dict(raw or {})
+    o = {**settings.default_style_options(), **dict(raw or {})}
     o.setdefault("voice", settings.load()["default_voice"])
     return o
 
@@ -438,6 +439,51 @@ def recap_revoice(jid: str, data: dict = Body(default={})):
         editor.save(j, data)
     j.mutate(lambda s_: s_["result"].update(voice_dirty=True))
     jobs.run(j, "voice", recap.run_edit, False)
+    return {"ok": True}
+
+
+# ---------------- Styles: saved looks to reuse on every video ----------------
+@app.post("/api/styles")
+def styles_save(data: dict = Body(...)):
+    name = str(data.get("name") or "").strip()[:40]
+    if not name:
+        raise HTTPException(400, "Style နာမည် ထည့်ပါ")
+    opts = {k: v for k, v in (data.get("options") or {}).items() if k in settings.STYLE_KEYS}
+    cur = [x for x in settings.load().get("styles") or [] if x.get("name") != name]
+    cur.append({"name": name, "options": opts})
+    upd = {"styles": cur[-24:]}
+    if data.get("default"):
+        upd["default_style"] = name
+    d = settings.save(upd)
+    return {"styles": d["styles"], "default_style": d["default_style"]}
+
+
+@app.post("/api/styles/delete")
+def styles_delete(data: dict = Body(...)):
+    name = str(data.get("name") or "")
+    d = settings.load()
+    upd = {"styles": [x for x in d.get("styles") or [] if x.get("name") != name]}
+    if d.get("default_style") == name:
+        upd["default_style"] = ""
+    d = settings.save(upd)
+    return {"styles": d["styles"], "default_style": d["default_style"]}
+
+
+@app.post("/api/styles/default")
+def styles_default(data: dict = Body(...)):
+    d = settings.save({"default_style": str(data.get("name") or "")})
+    return {"styles": d["styles"], "default_style": d["default_style"]}
+
+
+@app.post("/api/recap/{jid}/reveal")
+def recap_reveal(jid: str):
+    """Mac app: show the saved video in Finder."""
+    import subprocess
+    import sys
+    path = (_job(jid).load()["result"] or {}).get("saved_to")
+    if not config.LOCAL_MODE or sys.platform != "darwin" or not path or not os.path.exists(path):
+        raise HTTPException(400, "Finder မှာ ပြလို့ မရပါ")
+    subprocess.Popen(["open", "-R", path])
     return {"ok": True}
 
 

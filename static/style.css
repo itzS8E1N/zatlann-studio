@@ -522,3 +522,72 @@ header::before { background: linear-gradient(var(--bg) 55%, color-mix(in srgb, v
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } body::before { background: none; } }
 button.dl-main { padding: 12px 26px; font-size: 15.5px; }
 .done-card h2 { font-size: 22px; }
+
+/* ================= craft details (20-transitions + Creatory) ================= */
+/* header: which AI is connected */
+.ai-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  background: var(--surface); border: 1px solid var(--glass-edge); box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-sm); color: var(--text); margin-right: 4px; }
+.ai-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); animation: aiPulse 2.4s ease-in-out infinite; }
+.ai-chip.off .ai-dot { background: var(--faint); box-shadow: none; animation: none; }
+.ai-chip.off { color: var(--mute); }
+@keyframes aiPulse { 50% { box-shadow: 0 0 0 6px transparent; } }
+@media (max-width: 640px) { .ai-chip span { display: none; } .ai-chip { padding: 8px; } }
+/* text state swap: soft blur */
+.swap-out { animation: swapOut .14s ease-in forwards; }
+.swap-in { animation: swapIn .26s var(--ease); }
+@keyframes swapOut { to { opacity: 0; filter: blur(4px); transform: translateY(-3px); } }
+@keyframes swapIn { from { opacity: 0; filter: blur(4px); transform: translateY(3px); } }
+/* progress number: digits pop in one after another */
+.status .pct { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; display: inline-flex; }
+.status .pct i { font-style: normal; display: inline-block; }
+.status .pct i.pop { animation: digit .38s var(--spring) backwards; }
+@keyframes digit { from { opacity: 0; transform: translateY(8px) scale(.7); filter: blur(3px); } }
+/* pipeline steps: drawn checks + shimmer on the running one */
+.steps span { padding-top: 22px; }
+.steps span::before { content: none; }
+.steps .sdot { position: absolute; top: 0; left: 50%; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; z-index: 1;
+  background: var(--surface); border: 1.5px solid var(--track); display: grid; place-items: center; transition: background .3s, border-color .3s; }
+.steps span::after { top: 9px; }
+.steps span.past .sdot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.steps .sdot svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 14; stroke-dashoffset: 14; animation: drawCheck .45s var(--ease) .05s forwards; }
+@keyframes drawCheck { to { stroke-dashoffset: 0; } }
+.steps span.cur .sdot { border-color: var(--accent); box-shadow: 0 0 0 5px var(--accent-soft); }
+.steps span.run .sdot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: aiPulse 1.4s ease-in-out infinite; }
+.steps span b { font-weight: inherit; }
+.steps span.run b { background: linear-gradient(100deg, var(--text) 35%, var(--accent-text) 50%, var(--text) 65%); background-size: 260% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: sweep 1.8s ease-in-out infinite; }
+@keyframes sweep { from { background-position: 100% 0; } to { background-position: -60% 0; } }
+/* "learn more" arrow opens up on hover */
+.go-arrow { display: inline-block; transition: transform .35s var(--spring), letter-spacing .35s var(--spring); }
+.edit-cta:hover .go-arrow, .cl-pick:hover .go-arrow { transform: translateX(4px); letter-spacing: .12em; }
+/* hero: the second line trails the first */
+.hero h2 { animation: lineIn .55s var(--ease) backwards; }
+.hero .sub { animation: lineIn .55s var(--ease) .12s backwards; }
+.hero .linkbox { animation: lineIn .55s var(--ease) .2s backwards; }
+@keyframes lineIn { from { opacity: 0; transform: translateY(10px); filter: blur(6px); } }
+/* link field dissolves after a job starts */
+.dissolve { position: absolute; display: flex; align-items: center; pointer-events: none; white-space: pre; color: var(--text); overflow: hidden; }
+.dissolve span { animation: dissolve .42s var(--ease) forwards; }
+@keyframes dissolve { to { opacity: 0; filter: blur(6px); transform: translateY(-6px) scale(.96); } }
+/* 3D tilt with glare */
+.tilt { transform: perspective(900px) rotateX(var(--rx, 0)) rotateY(var(--ry, 0)); transition: transform .5s var(--spring); position: relative; transform-style: preserve-3d; }
+.tilt.tilting { transition: transform .08s linear; }
+.tilt::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s;
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255,255,255,.35), transparent 45%); mix-blend-mode: soft-light; }
+.tilt.tilting::after { opacity: 1; }
+.tilt-img { border-radius: 14px; overflow: hidden; } .tilt-img img { display: block; width: 100%; }
+/* success check that pops in */
+.saved-to { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; font-size: 13.5px; }
+.saved-to > span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.saved-to small { color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.okcheck { width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center;
+  animation: checkPop .5s var(--spring) .2s backwards; }
+.okcheck svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 14; stroke-dashoffset: 14; animation: drawCheck .4s var(--ease) .45s forwards; }
+@keyframes checkPop { from { transform: scale(.3); filter: blur(6px); opacity: 0; } }
+.sw-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .hero h2, .hero .sub, .hero .linkbox, .okcheck, .status .pct i.pop, .steps span.run b, .ai-dot { animation: none; }
+  .steps span.run b { color: var(--text); } .okcheck svg, .steps .sdot svg { animation: none; stroke-dashoffset: 0; }
+}

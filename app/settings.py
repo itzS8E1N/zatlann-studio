@@ -11,7 +11,23 @@ DEFAULTS = {"logo_pos": "tr", "logo_width": 220, "logo_opacity": 0.92, "default_
             # AI: "auto" = Gemini first, Claude if Gemini is busy/out of quota; "claude" = Claude first; "gemini" = Gemini only
             "ai_provider": "auto", "claude_model": "claude-sonnet-5-5",
             # speech-to-text: "whisper" (free, on this server) or "gemini"
-            "transcriber": "whisper", "whisper_model": "small"}
+            "transcriber": "whisper", "whisper_model": "small",
+            # saved looks ("Styles"): [{"name": ..., "options": {...}}]; the default one is used for every new video
+            "styles": [], "default_style": "",
+            # Mac app: copy every finished video into this folder ("" = ~/Movies/ZatLann Studio)
+            "auto_save": True, "save_folder": ""}
+
+# editor options that make up a "Style" (how a video looks and sounds, not what it says)
+STYLE_KEYS = ["font_size", "sub_style", "sub_color", "sub_margin", "sub_template", "sub_animate", "subtitles", "hook_title", "hook_color",
+              "hook_seconds", "logo", "logo_pos", "logo_width", "logo_opacity", "music", "music_volume", "duck", "orig_volume", "blur_text", "voice"]
+
+
+def default_style_options():
+    d = load()
+    for st in d.get("styles") or []:
+        if st.get("name") == d.get("default_style"):
+            return {k: v for k, v in (st.get("options") or {}).items() if k in STYLE_KEYS}
+    return {}
 SECRETS = config.DATA_DIR / "secrets.json"
 
 

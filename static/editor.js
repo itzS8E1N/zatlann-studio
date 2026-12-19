@@ -312,7 +312,7 @@ function play() {
   const [a, b] = range();
   if (E.t >= b - 0.05 || E.t < a) E.t = a;
   E.playing = true; E.clock = performance.now() - E.t * 1000;
-  $("#edPlay").textContent = "❚❚"; $("#edPlay").classList.add("on");
+  iconSwap($("#edPlay"), "❚❚"); $("#edPlay").classList.add("on");
   syncMedia(true);
   if (E.nar && E.t < (E.nar.duration || 1e9)) E.nar.play().catch(() => {});
   if (E.mus) E.mus.play().catch(() => {});
@@ -320,7 +320,7 @@ function play() {
 }
 function pause() {
   E.playing = false;
-  const p = $("#edPlay"); if (p) { p.textContent = "▶"; p.classList.remove("on"); }
+  const p = $("#edPlay"); if (p) { iconSwap(p, "▶"); p.classList.remove("on"); }
   ["#edVid", "#edVid2"].forEach((q) => { const v = $(q); if (v) v.pause(); });
   if (E.nar) E.nar.pause(); if (E.mus) E.mus.pause();
   cancelAnimationFrame(E.raf);
@@ -330,6 +330,13 @@ function seek(t) {
   E.t = clamp(t, 0, E.total);
   if (E.playing) E.clock = performance.now() - E.t * 1000;
   syncMedia(true); drawOverlay(); updClock();
+}
+// icon swap through a heavy blur (from the 20-transitions video)
+function iconSwap(el, txt) {
+  if (el.textContent === txt) return;
+  el.textContent = txt;
+  if (REDUCE.matches) return;
+  el.classList.remove("iswap"); void el.offsetWidth; el.classList.add("iswap");
 }
 // ---- clips: which footage plays at output time t
 function newClip(src, a, b) { return { id: Math.random().toString(36).slice(2, 10), src, in: +(+a).toFixed(3), out: +(+b).toFixed(3), speed: 1, zoom: "none", trans: "cut", vol: 1 }; }
@@ -400,6 +407,7 @@ function loop() {
   E.raf = requestAnimationFrame(loop);
 }
 function updClock() {
+  if (!E.open || !$("#edStage")) return;
   $("#edTime").textContent = fmt(E.t); $("#edDur").textContent = fmt(E.total);
   $("#edScrub").value = Math.round((E.t / Math.max(0.1, E.total)) * 1000);
   const h = $("#tlHead"); if (h) h.style.transform = `translateX(${(E.t * pps()).toFixed(1)}px)`;
@@ -415,6 +423,7 @@ function geom() {
   return { W, H, k: H / OUT_H, sc, vx: (W - w * sc) / 2, vy: (H - h * sc) / 2, vw: w * sc, vh: h * sc, near, w, h };
 }
 function layout() {
+  if (!E.open || !$("#edStage")) return;
   const g = geom(), v = $("#edVbox");
   Object.assign(v.style, { left: g.vx + "px", top: g.vy + "px", width: g.vw + "px", height: g.vh + "px" });
   $("#edBg").classList.toggle("hide", g.near || E.mode !== "live");
@@ -444,6 +453,7 @@ function autoMargin() {
 }
 const marginPx = () => (E.opts.sub_margin === "auto" || E.opts.sub_margin === "" ? autoMargin() : +E.opts.sub_margin);
 function drawOverlay() {
+  if (!E.open || !$("#edStage")) return;
   if (!E.open) return;
   const g = E.g || geom(), o = E.opts, ov = $("#edOv"), t = E.t;
   if (!ov) return;
@@ -574,6 +584,7 @@ function regionSpans() {   // blur boxes live in source time; show where they la
   return out;
 }
 function renderTimeline() {
+  if (!E.open || !$("#edStage")) return;
   if (!$("#tlCanvas")) return;
   const P = pps(), X = (t) => (t * P).toFixed(1), W = Math.ceil(E.total * P) + 60;
   $("#tlCanvas").style.width = W + "px";
@@ -871,7 +882,7 @@ function renderPanel() {
       <button class="mini ed-add" id="sgAdd">＋ ${L("ဒီနေရာမှာ စာကြောင်းထည့်", "Add a line here")} (${fmt(E.t)})</button>`;
   } else if (E.tab === "style") {
     const sty = [["classic", L("အဖြူ + အနားသတ်", "White outline")], ["yellow", L("အဝါ", "Yellow")], ["box", L("အမည်းဘောက်စ်", "Dark box")]];
-    h = `${sw("subtitles", L("စာတန်း ပြမယ်", "Show captions"))}
+    h = `${stylesHTML()}${sw("subtitles", L("စာတန်း ပြမယ်", "Show captions"))}
       <div class="ed-h">${L("ပုံစံ", "Look")}</div>
       <div class="ed-styles">${sty.map(([k, n]) => `<button class="ed-style st-${k}${o.sub_style === k ? " on" : ""}" data-style="${k}"><span>မင်္ဂလာပါ</span><small>${n}</small></button>`).join("")}</div>
       <div class="ed-h">${L("အရောင်", "Colour")}</div>
@@ -919,6 +930,43 @@ function renderPanel() {
   }
   p.innerHTML = h;
   if (E.tab === "steps") bindSteps(); else if (E.tab === "clips") bindClips(); else if (E.tab === "fx") bindFx(); else bindPanel();
+}
+
+// ---------------------------------------------------------------- Styles: saved looks (Creatory "Styles")
+const STYLE_KEYS = ["font_size", "sub_style", "sub_color", "sub_margin", "sub_template", "sub_animate", "subtitles", "hook_title", "hook_color",
+  "hook_seconds", "logo", "logo_pos", "logo_width", "logo_opacity", "music", "music_volume", "duck", "orig_volume", "blur_text", "voice"];
+function stylesHTML() {
+  const st = (typeof CFG !== "undefined" && CFG && CFG.settings) || {}, list = st.styles || [];
+  return `<div class="ed-h">${L("ကိုယ်ပိုင် Style", "My styles")}</div>
+    <div class="sty-list">${list.map((x) => `<span class="sty${x.name === st.default_style ? " def" : ""}"><button class="sty-name" data-sty="${esc(x.name)}">${esc(x.name)}</button>
+      <button class="sty-ic" data-stydef="${esc(x.name)}" title="${L("Video အသစ်တိုင်းမှာ သုံးမယ်", "Use for every new video")}">${x.name === st.default_style ? "★" : "☆"}</button>
+      <button class="sty-ic" data-stydel="${esc(x.name)}" title="${L("ဖျက်", "Delete")}">✕</button></span>`).join("")}
+      <span class="sty-new" id="styNew"><button class="mini" id="stySave">＋ ${L("ဒီပုံစံကို Style အဖြစ် သိမ်း", "Save this look as a style")}</button></span></div>
+    ${list.length ? `<p class="small">★ = ${L("Video အသစ်တိုင်း အလိုလို ဒီ Style နဲ့ စမယ်", "every new video starts with this style")}</p>` : ""}`;
+}
+async function styleCall(url, body) {
+  try { const r = await api(url, { json: body }); if (typeof CFG !== "undefined" && CFG) Object.assign(CFG.settings, r); renderPanel(); return true; }
+  catch (e) { toast(e.message, true); return false; }
+}
+function bindStyles(p) {
+  $$("[data-sty]", p).forEach((b) => b.onclick = () => {
+    const x = (CFG.settings.styles || []).find((y) => y.name === b.dataset.sty); if (!x) return;
+    const oldVoice = E.opts.voice;
+    change(() => Object.assign(E.opts, x.options)); if (E.opts.voice !== oldVoice) E.voiceDirty = true;
+    renderPanel(); toast("✓ " + x.name);
+  });
+  $$("[data-stydef]", p).forEach((b) => b.onclick = () => styleCall("/api/styles/default", { name: CFG.settings.default_style === b.dataset.stydef ? "" : b.dataset.stydef }));
+  $$("[data-stydel]", p).forEach((b) => b.onclick = () => styleCall("/api/styles/delete", { name: b.dataset.stydel }));
+  const sv = $("#stySave", p);
+  if (sv) sv.onclick = () => {
+    const box = $("#styNew", p);
+    box.innerHTML = `<input id="styName" maxlength="40" placeholder="${L("ဥပမာ — Recap အဝါ", "e.g. Yellow recap")}"><button class="mini ok" id="styOk">${L("သိမ်း", "Save")}</button>`;
+    const inp = $("#styName", p); inp.focus();
+    const go = async () => { const name = inp.value.trim(); if (!name) { inp.classList.remove("shake"); void inp.offsetWidth; inp.classList.add("shake"); return; }
+      const opts = {}; STYLE_KEYS.forEach((k) => { if (E.opts[k] !== undefined) opts[k] = E.opts[k]; });
+      if (await styleCall("/api/styles", { name, options: opts, default: !(CFG.settings.styles || []).length })) toast("✓ " + L("Style သိမ်းပြီး", "Style saved") + " — " + name); };
+    $("#styOk", p).onclick = go; inp.onkeydown = (e) => { if (e.key === "Enter") go(); if (e.key === "Escape") renderPanel(); };
+  };
 }
 
 // ---------------------------------------------------------------- Clip tab
@@ -1087,6 +1135,7 @@ function bindPanel() {
       if (k === "voice") refreshPanelBits();
     });
   });
+  bindStyles(p);
   $$("[data-tpl]", p).forEach((b) => b.onclick = () => { change(() => { E.opts.sub_template = b.dataset.tpl; E.opts.sub_animate = b.dataset.tpl !== "none"; }); $$("[data-tpl]", p).forEach((x) => x.classList.toggle("on", x === b)); if (!E.playing) { const a = activeSub(E.t); seek(a ? a.start + 0.05 : E.t); play(); } });
   $$("[data-style]", p).forEach((b) => b.onclick = () => { change(() => { E.opts.sub_style = b.dataset.style; }); $$("[data-style]", p).forEach((x) => x.classList.toggle("on", x === b)); });
   $$("[data-col]", p).forEach((b) => b.onclick = () => { change(() => { E.opts.sub_color = b.dataset.col; }); $$(".ed-col", p).forEach((x) => x.classList.toggle("on", x === b)); });

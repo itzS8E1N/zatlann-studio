@@ -489,3 +489,16 @@ button.ed-export:hover { background: var(--accent); filter: brightness(1.06); }
   .tl-tc, #tlZoom, #tlFit, .tl-sep { display: none; }
   .tl-tools { gap: 0; padding: 4px; }
 }
+/* play/pause: icon swap through a heavy blur */
+.iswap { animation: iswap .32s var(--ease); }
+@keyframes iswap { from { filter: blur(6px); transform: scale(.7); opacity: .3; } }
+/* saved styles */
+.sty-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; align-items: center; }
+.sty { display: inline-flex; align-items: center; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--glass-edge); padding: 2px; }
+.sty.def { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.sty button { box-shadow: none; border: 0; background: transparent; padding: 5px 10px; border-radius: 999px; font-size: 13px; }
+.sty .sty-name { font-weight: 600; } .sty .sty-name:hover { background: var(--accent-soft); }
+.sty .sty-ic { padding: 5px 7px; color: var(--mute); } .sty.def .sty-ic:first-of-type { color: var(--accent-text); }
+.sty-new { display: inline-flex; gap: 6px; align-items: center; } .sty-new input { width: 170px; padding: 6px 10px; font-size: 13px; }
+.sty-new input.shake { animation: shake .5s var(--ease); border-color: var(--bad); }
+@media (prefers-reduced-motion: reduce) { .iswap { animation: none; } }
