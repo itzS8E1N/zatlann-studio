@@ -1,12 +1,12 @@
-// ZatLann Studio for macOS — a native window around the local ZatLann server.
+// ZatLann Next for macOS — a native window around the local ZatLann server.
 // Built on the user's Mac by mac/build-app.sh (swiftc from the Command Line Tools; no Xcode needed).
 // It starts mac/server.sh when opened, shows the studio in a WebKit window, and stops the server on Quit.
 import Cocoa
 import WebKit
 
-let port = Int(ProcessInfo.processInfo.environment["ZATLANN_PORT"] ?? "") ?? 8765
+let port = Int(ProcessInfo.processInfo.environment["ZATLANN_PORT"] ?? "") ?? 8766
 let home = FileManager.default.homeDirectoryForCurrentUser.path
-let root = ProcessInfo.processInfo.environment["ZATLANN_DIR"] ?? (home + "/ZatLann")
+let root = ProcessInfo.processInfo.environment["ZATLANN_DIR"] ?? (home + "/ZatLannNext")
 let base = URL(string: "http://localhost:\(port)/")!
 let logPath = root + "/data/server.log"
 
@@ -37,12 +37,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1360, height: 880),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
-        window.title = "ZatLann Studio"
+        window.title = "ZatLann Next"
         window.minSize = NSSize(width: 420, height: 640)
         window.backgroundColor = NSColor(red: 0.047, green: 0.043, blue: 0.039, alpha: 1)
         window.contentView = web
         window.center()
-        window.setFrameAutosaveName("ZatLannMain")
+        window.setFrameAutosaveName("ZatLannNextMain")
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
@@ -95,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func startServer() {
         let script = root + "/mac/server.sh"
         guard FileManager.default.fileExists(atPath: script) else {
-            showError("ZatLann folder မတွေ့ပါ: \(root)\nTerminal မှာ start-mac.sh ကို အရင် run ပါ။")
+            showError("ZatLann folder မတွေ့ပါ: \(root)\nTerminal မှာ start-mac-next.sh ကို အရင် run ပါ။")
             return
         }
         try? FileManager.default.createDirectory(atPath: root + "/data", withIntermediateDirectories: true)
@@ -167,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         @keyframes sweep{from{background-position:100% 0}to{background-position:-50% 0}}
         p{margin:0;color:#6A707B;font:12px ui-monospace,monospace;max-width:70vw;white-space:pre-wrap;text-align:center;min-height:1.4em}
         @media (prefers-reduced-motion:reduce){h1{animation:none;color:#EEF0F4}}
-        </style><div class="box"><div class="mark"><i></i></div><h1>ZatLann Studio စတင်နေတယ်…</h1><p id="s"></p></div>
+        </style><div class="box"><div class="mark"><i></i></div><h1>ZatLann Next စတင်နေတယ်…</h1><p id="s"></p></div>
         <script>function set(t){document.getElementById('s').textContent=t}</script>
         """
         web.loadHTMLString(html, baseURL: nil)
@@ -199,8 +199,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         func item(_ t: String, _ a: Selector?, _ k: String, _ mods: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
             let i = NSMenuItem(title: t, action: a, keyEquivalent: k); i.keyEquivalentModifierMask = mods; return i
         }
-        add("ZatLann Studio", [item("Hide ZatLann Studio", #selector(NSApplication.hide(_:)), "h"), .separator(),
-                               item("Quit ZatLann Studio", #selector(NSApplication.terminate(_:)), "q")])
+        add("ZatLann Next", [item("Hide ZatLann Next", #selector(NSApplication.hide(_:)), "h"), .separator(),
+                               item("Quit ZatLann Next", #selector(NSApplication.terminate(_:)), "q")])
         add("Edit", [item("Undo", Selector(("undo:")), "z"), item("Redo", Selector(("redo:")), "z", [.command, .shift]), .separator(),
                      item("Cut", #selector(NSText.cut(_:)), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
                      item("Paste", #selector(NSText.paste(_:)), "v"), item("Select All", #selector(NSText.selectAll(_:)), "a")])

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Runs the ZatLann server for the Mac app (started by "ZatLann Studio.app", output goes to data/server.log).
+# Runs the ZatLann server for the Mac app (started by "ZatLann Next.app", output goes to data/server.log).
 set -uo pipefail
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$DIR"
-PORT="${ZATLANN_PORT:-8765}"
+PORT="${ZATLANN_PORT:-8766}"
 export PATH="$HOME/.local/bin:$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-echo "== $(date '+%Y-%m-%d %H:%M') starting ZatLann Studio"
+echo "== $(date '+%Y-%m-%d %H:%M') starting ZatLann Next"
 echo "Checking for updates…"
 git pull --ff-only -q 2>/dev/null && echo "Up to date" || echo "Couldn't update — using the version you have"
 

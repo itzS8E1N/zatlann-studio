@@ -320,13 +320,13 @@ def st_render(job):
 
 
 def save_copy(job, out):
-    """Mac app: put a copy of the finished video in the user's folder (Movies/ZatLann Studio by default)."""
+    """Mac app: put a copy of the finished video in the user's folder (Movies/ZatLann Next by default)."""
     if not config.LOCAL_MODE:
         return
     st = settings.load()
     if not st.get("auto_save", True):
         return
-    folder = Path(os.path.expanduser(st.get("save_folder") or "~/Movies/ZatLann Studio"))
+    folder = Path(os.path.expanduser(st.get("save_folder") or "~/Movies/ZatLann Next"))
     s = job.load()
     title = ((s["result"].get("script") or {}).get("title_my") or s.get("title") or "video").strip()
     part = (s.get("options") or {}).get("part")

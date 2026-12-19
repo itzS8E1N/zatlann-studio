@@ -14,7 +14,7 @@ DEFAULTS = {"logo_pos": "tr", "logo_width": 220, "logo_opacity": 0.92, "default_
             "transcriber": "whisper", "whisper_model": "small",
             # saved looks ("Styles"): [{"name": ..., "options": {...}}]; the default one is used for every new video
             "styles": [], "default_style": "",
-            # Mac app: copy every finished video into this folder ("" = ~/Movies/ZatLann Studio)
+            # Mac app: copy every finished video into this folder ("" = ~/Movies/ZatLann Next)
             "auto_save": True, "save_folder": ""}
 
 # editor options that make up a "Style" (how a video looks and sounds, not what it says)

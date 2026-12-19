@@ -1,3 +1,10 @@
+> ## ZatLann Next (branch `next`) — စမ်းသပ် version
+> ZatLann Studio (`main`) နဲ့ မရောအောင် သီးသန့် ထားတဲ့ version ပါ: app နာမည် **ZatLann Next**၊ folder `~/ZatLannNext`၊ port 8766၊ data နဲ့ သိမ်းတဲ့ folder (`~/Movies/ZatLann Next`) အကုန် သီးသန့်။
+> ```bash
+> curl -fsSL https://raw.githubusercontent.com/itzS8E1N/zatlann-studio/next/start-mac-next.sh | bash
+> ```
+> အသစ်ပါတာ: ဘယ်ဘက် Library sidebar (video တိုင်း thumbnail + live progress)၊ video ကို window ထဲ ဆွဲချရင် တန်းစ၊ link အများကြီး တစ်ခါတည်း paste (batch)၊ ⌘K command palette၊ ⌘N / ⌘, / ⌘1–4၊ video ပြီးရင် macOS notification၊ icon အဝါ။
+
 # ZatLann Studio — TikTok AI Tool
 
 Website တစ်ခုပါ။ Hetzner server ပေါ်မှာ run ပြီး ဖုန်း/ကွန်ပျူတာ browser ကနေ သုံးရမယ်။
@@ -43,7 +50,7 @@ Google Vids မှာ API မရှိလို့ **ZatLann Vids** Chrome exten
 
 Terminal မှာ တစ်ခါပဲ run ပါ:
 ```bash
-curl -fsSL https://raw.githubusercontent.com/itzS8E1N/zatlann-studio/main/start-mac.sh | bash
+curl -fsSL https://raw.githubusercontent.com/itzS8E1N/zatlann-studio/next/start-mac-next.sh | bash
 ```
 - Homebrew၊ ffmpeg၊ Python နဲ့ package တွေကို ထည့်ပြီး **"ZatLann Studio" app** ကို `~/Applications` ထဲမှာ ဆောက်ပေးပါတယ် (ပထမဆုံးအကြိမ် ၅–၁၀ မိနစ်)။
 - နောက်ပိုင်း Launchpad / Spotlight ကနေ **ZatLann Studio** ကို ဖွင့်ရုံပါပဲ။ App က server ကို အလိုလို စပြီး ပိတ်ရင် အလိုလို ရပ်ပါတယ်။ ဖွင့်တိုင်း code အသစ်ကို update လုပ်ပါတယ်။

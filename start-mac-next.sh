@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# ZatLann Studio on your own Mac — no server bill, no password, AI through your Claude subscription (Claude Code).
+# ZatLann Next on your own Mac — no server bill, no password, AI through your Claude subscription (Claude Code).
 #
 # Run once in Terminal:
-#   curl -fsSL https://raw.githubusercontent.com/itzS8E1N/zatlann-studio/main/start-mac.sh | bash
-# It sets everything up and makes the app "ZatLann Studio" (in ~/Applications, opens from Launchpad / Spotlight).
+#   curl -fsSL https://raw.githubusercontent.com/itzS8E1N/zatlann-studio/next/start-mac-next.sh | bash
+# It sets everything up and makes the app "ZatLann Next" (in ~/Applications, opens from Launchpad / Spotlight).
 # After that just open the app. Run this script again only to rebuild the app.
 set -euo pipefail
 
-DIR="${ZATLANN_DIR:-$HOME/ZatLann}"
-PORT="${PORT:-8765}"
+DIR="${ZATLANN_DIR:-$HOME/ZatLannNext}"
+PORT="${PORT:-8766}"
 REPO="https://github.com/itzS8E1N/zatlann-studio.git"
 
 ok()   { printf '\033[1;32m✅ %s\033[0m\n' "$*"; }
@@ -35,11 +35,11 @@ PY="$(brew --prefix)/bin/python3.12"
 
 # ------------------------------------------------------------- code
 if [ -d "$DIR/.git" ]; then
-  info "Updating ZatLann Studio"
+  info "Updating ZatLann Next"
   git -C "$DIR" pull --ff-only || warn "Couldn't update — starting the version you have"
 else
-  info "Downloading ZatLann Studio into $DIR"
-  git clone --depth 1 "$REPO" "$DIR"
+  info "Downloading ZatLann Next into $DIR"
+  git clone --depth 1 -b next "$REPO" "$DIR"
 fi
 cd "$DIR"
 
@@ -68,12 +68,12 @@ else
 fi
 
 # ------------------------------------------------------------- the Mac app
-rm -f "$DIR/ZatLann Studio.command"      # older starter, replaced by the app
-info "Building the ZatLann Studio app"
+rm -f "$DIR/ZatLann Next.command"      # older starter, replaced by the app
+info "Building the ZatLann Next app"
 if bash "$DIR/mac/build-app.sh"; then
-  ok "ZatLann Studio is in your Applications folder (~/Applications). Opening it now…"
+  ok "ZatLann Next is in your Applications folder (~/Applications). Opening it now…"
   echo "   Tip: right-click its Dock icon → Options → Keep in Dock"
-  open "$HOME/Applications/ZatLann Studio.app"
+  open "$HOME/Applications/ZatLann Next.app"
   exit 0
 fi
 
