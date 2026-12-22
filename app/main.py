@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 
 from . import auth, config, editor, jobs, settings, vids
 from .pipeline import media, movie, recap, story, thumb
-from .providers import claude, claude_cli, gemini, llm, tts, whisper
+from .providers import agy_cli, claude, claude_cli, gemini, llm, tts, whisper
 
 app = FastAPI(title="ZatLann Studio")
 
@@ -169,7 +169,8 @@ def logo():
 def get_config():
     return {"voices": tts.public_list(), "presets": list(story.prompts.STORY_PRESETS.keys()),
             "gemini": gemini.available(), "gemini_keys": len(config.GEMINI_API_KEYS), "claude": claude.available(),
-            "claude_code": claude_cli.available(), "local": config.LOCAL_MODE,
+            "claude_code": claude_cli.available(), "agy": agy_cli.available(), "local": config.LOCAL_MODE,
+            "gemini_key": (lambda k: ("…" + k[-4:]) if k else "")(settings.secrets().get("gemini_key", "")),
             "text_provider": config.TEXT_PROVIDER, "mock": config.MOCK_MODE,
             "models": {"text": config.GEMINI_TEXT_MODEL, "image": config.GEMINI_IMAGE_MODEL,
                        "tts": config.GEMINI_TTS_MODEL, "video": config.GEMINI_VIDEO_MODEL},
@@ -190,7 +191,28 @@ def save_settings(data: dict = Body(...)):
             if not k.startswith("sk-ant-"):
                 raise HTTPException(400, "Claude API key က sk-ant- နဲ့ စရမယ်")
             settings.set_secret("anthropic_key", k)
+    if "gemini_key" in data:   # write-only; an AI Studio key for pictures and Gemini voices
+        k = str(data.pop("gemini_key") or "").strip()
+        old = settings.secrets().get("gemini_key")
+        if old in config.GEMINI_API_KEYS:
+            config.GEMINI_API_KEYS.remove(old)
+        if k == "-":
+            settings.set_secret("gemini_key", "")
+        elif k:
+            if not k.startswith("AIza"):
+                raise HTTPException(400, "Gemini API key က AIza နဲ့ စရမယ် (aistudio.google.com/apikey)")
+            settings.set_secret("gemini_key", k)
+            config.GEMINI_API_KEYS.insert(0, k)
     return settings.save(data)
+
+
+def _load_gemini_key():
+    k = settings.secrets().get("gemini_key")
+    if k and k not in config.GEMINI_API_KEYS:
+        config.GEMINI_API_KEYS.insert(0, k)
+
+
+_load_gemini_key()
 
 
 @app.post("/api/ai/test")
@@ -203,6 +225,10 @@ def ai_test(data: dict = Body(default={})):
             if not claude_cli.available():
                 raise HTTPException(400, "Claude Code မတွေ့ပါ — Mac မှာ Claude Code ထည့်ပြီး sign in လုပ်ပါ")
             r = claude_cli.generate_text(q, as_json=True, timeout=180)
+        elif who == "agy":
+            if not agy_cli.available():
+                raise HTTPException(400, "Antigravity CLI (agy) မတွေ့ပါ")
+            r = agy_cli.generate_text(q, as_json=True, timeout=180)
         elif who == "claude":
             if not claude.available():
                 raise HTTPException(400, "Claude API key မထည့်ရသေးပါ")

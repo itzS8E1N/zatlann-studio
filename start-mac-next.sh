@@ -67,6 +67,20 @@ else
   export PATH="$(dirname "$CLAUDE_BIN"):$PATH"
 fi
 
+# ------------------------------------------------------------- Gemini via Antigravity CLI (Google AI Pro, optional)
+AGY_BIN="$(command -v agy || true)"
+[ -n "$AGY_BIN" ] || for c in "$HOME/.local/bin/agy" /opt/homebrew/bin/agy; do [ -x "$c" ] && AGY_BIN="$c" && break; done
+if [ -z "$AGY_BIN" ]; then
+  info "Installing Antigravity CLI (Gemini with your Google AI Pro account)"
+  if curl -fsSL https://antigravity.google/cli/install.sh | bash; then
+    ok "agy installed — run 'agy' once in Terminal and sign in with your Google AI Pro account"
+  else
+    warn "Couldn't install agy — the app works without it (Claude Code / Gemini key)"
+  fi
+else
+  ok "agy found — Gemini can write with your Google AI Pro account"
+fi
+
 # ------------------------------------------------------------- the Mac app
 rm -f "$DIR/ZatLann Next.command"      # older starter, replaced by the app
 info "Building the ZatLann Next app"
