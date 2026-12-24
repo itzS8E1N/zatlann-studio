@@ -168,15 +168,16 @@ def _build_part(job, plan, pt, total_parts):
     src = _src(job)
     mdur = s["result"]["probe"]["duration"]
     pieces, segs, t = [], [], 0.0
-    for i, ln in enumerate(pt["lines"]):
-        job.progress(((n - 1) + i / max(1, len(pt["lines"])) * 0.5) / total_parts * 100, f"Part {n}: {i + 1}/{len(pt['lines'])}")
-        key = recap.voice_key(ln["text"], voice, style)
-        hits = [h for h in cache.glob(key + ".*") if h.stat().st_size > 200]
-        raw = hits[0] if hits else Path(tts.speak(ln["text"], voice, cache / f"{key}.mp3", style=style))
-        if tts.pop_fallbacks():   # a stand-in voice is used now but not kept, so the real one is tried next time
-            tmp = cuts / f"fb{i:03d}{raw.suffix}"
-            raw.replace(tmp)
-            raw = tmp
+    lines = pt["lines"]
+    job.progress((n - 1) / total_parts * 100, f"Part {n}: 🎙️")
+    raws, stand_in = tts.speak_all([ln["text"] for ln in lines], voice,     # ONE voice for the whole part
+                                   lambda k, vid: cache / f"{recap.voice_key(lines[k]['text'], vid, style)}.mp3",
+                                   style=style, scratch=cuts)
+    if stand_in:
+        job.log(f"⚠️ Part {n}: Gemini အသံ quota ကုန်လို့ တစ်ပိုင်းလုံးကို အခမဲ့ အသံ တစ်မျိုးတည်းနဲ့ သွင်းထားတယ်")
+    for i, ln in enumerate(lines):
+        job.progress(((n - 1) + i / max(1, len(lines)) * 0.5) / total_parts * 100, f"Part {n}: {i + 1}/{len(lines)}")
+        raw = raws[i]
         speak = media.duration(raw)
         need = speak + 0.35
         a = ln["src"][0]

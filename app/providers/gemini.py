@@ -170,13 +170,13 @@ def _pcm_to_wav(pcm, rate=24000):
 def tts(text, voice="Kore", style=None):
     """Returns WAV bytes. Tries the newer and older request formats."""
     variants = []
-    styled = f"{style}: {text}" if style else text
     # newer (3.8) format
     variants.append({"contents": [{"role": "user", "parts": [dict({"text": text}, **({"speechMetadata": {"style": style}} if style else {}))]}],
                      "generationConfig": {"responseModalities": ["AUDIO"],
                                           "speechConfig": {"voiceConfig": {"voice": voice}}}})
     # older format
-    variants.append({"contents": [{"role": "user", "parts": [{"text": styled}]}],
+    # (no "style: text" prefix here — the model read the style words out loud)
+    variants.append({"contents": [{"role": "user", "parts": [{"text": text}]}],
                      "generationConfig": {"responseModalities": ["AUDIO"],
                                           "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}})
     order = [_tts_variant["i"]] + [i for i in range(len(variants)) if i != _tts_variant["i"]]

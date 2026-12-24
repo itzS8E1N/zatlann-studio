@@ -168,19 +168,19 @@ def st_voice(job):
     t_cursor = 0.0
     fell_back = False
     own = 0
+    # all lines with ONE voice (if a Gemini voice runs out part-way, every line uses the same stand-in)
+    mine_of = [job.dir / "voice_rec" / f"{voice_key(sg['text'], 'rec')}.wav" for sg in segs]   # own recordings win
+    todo = [i for i in range(len(segs)) if not mine_of[i].exists()]
+    job.progress(0, f"0/{len(segs)}")
+    spoken, stand_in = tts.speak_all([segs[i]["text"] for i in todo], voice,
+                                     lambda k, vid: cache / f"{voice_key(segs[todo[k]]['text'], vid, o.get('voice_style'))}.mp3",
+                                     style=o.get("voice_style"), scratch=vdir)
+    raws = {i: p_ for i, p_ in zip(todo, spoken)}
+    fell_back = bool(stand_in)
     for i, seg in enumerate(segs):
         job.progress(i / max(1, len(segs)) * 100, f"{i + 1}/{len(segs)}")
-        key = voice_key(seg["text"], voice, o.get("voice_style"))
-        mine = job.dir / "voice_rec" / f"{voice_key(seg['text'], 'rec')}.wav"   # the creator's own recording wins
-        hits = [mine] if mine.exists() else [h for h in cache.glob(key + ".*") if h.stat().st_size > 200]
-        own += mine.exists()
-        tts.pop_fallbacks()
-        raw = hits[0] if hits else Path(tts.speak(seg["text"], voice, cache / f"{key}.mp3", style=o.get("voice_style")))
-        if tts.pop_fallbacks():
-            fell_back = True
-            tmp = vdir / f"fb{i:03d}{raw.suffix}"     # don't keep a stand-in voice in the cache
-            raw.replace(tmp)
-            raw = tmp
+        own += mine_of[i].exists()
+        raw = mine_of[i] if mine_of[i].exists() else raws[i]
         nxt = segs[i + 1]["start"] if i + 1 < len(segs) else max(p["duration"], seg["end"]) + 3
         start = max(seg["start"], t_cursor)
         slot = max(0.8, nxt - start - 0.05)

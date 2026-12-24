@@ -1,5 +1,6 @@
 """Voice list + text-to-speech. Edge voices are free (no key). Gemini voices need a Gemini key."""
 import asyncio
+import time
 import subprocess
 from pathlib import Path
 
@@ -64,8 +65,14 @@ def speak(text, voice_id, out: Path, style=None):
                     raise
     out = out.with_suffix(".wav")
     try:
-        out.write_bytes(gemini.tts(text, v["voice"], style))
-        return out
+        for attempt in range(3):           # free keys allow a few requests a minute — wait instead of switching voice
+            try:
+                out.write_bytes(gemini.tts(text, v["voice"], style))
+                return out
+            except gemini.QuotaError as e:
+                if attempt == 2 or "day" in str(e).lower():
+                    raise
+                time.sleep(25 * (attempt + 1))
     except gemini.GeminiError as e:
         # Gemini voices need quota (often none on a free key) — fall back to the free Burmese Edge voice
         sub = "thiha" if v["voice"] in MALE_GEMINI else "nilar"
@@ -82,3 +89,36 @@ def pop_fallbacks():
     out = list(_fallbacks)
     _fallbacks.clear()
     return out
+
+
+def speak_all(texts, voice_id, path_for, style=None, scratch=None):
+    """Speak every line with ONE voice. If the chosen (Gemini) voice fails part-way, all lines are spoken with the
+    same stand-in voice, so the voice never changes between lines. path_for(i, voice_id) → cache path (suffix replaced).
+    Cached lines are reused. Returns (paths, stand_in_voice_or_None)."""
+    def one(i, vid):
+        base = Path(path_for(i, vid))
+        hits = [h for h in base.parent.glob(base.stem + ".*") if h.stat().st_size > 200]
+        if hits:
+            return hits[0], None
+        pop_fallbacks()
+        p = Path(speak(texts[i], vid, base, style=style))
+        fb = pop_fallbacks()
+        if fb and scratch:                  # don't keep a stand-in voice in the cache of the real one
+            tmp = Path(scratch) / f"fb{i:03d}{p.suffix}"
+            p.replace(tmp)
+            p = tmp
+        return p, (fb[0][1] if fb else None)
+
+    paths, used, sub = [], [], None
+    for i in range(len(texts)):
+        vid = sub or voice_id
+        p, fb = one(i, vid)
+        if fb and not sub:
+            sub = fb
+        paths.append(p)
+        used.append(fb or vid)
+    if sub:                                  # redo the lines that got the real voice before it failed
+        for i in range(len(texts)):
+            if used[i] != sub:
+                paths[i], _ = one(i, sub)
+    return paths, sub
