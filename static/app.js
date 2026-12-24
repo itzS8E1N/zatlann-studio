@@ -282,7 +282,7 @@ function fillConfig() {
     : `— Gemini (agy) ${L("မရှိ", "not found")} ${qhelp("Terminal မှာ: curl -fsSL https://antigravity.google/cli/install.sh | bash ပြီးရင် agy ဖွင့်ပြီး login ဝင်ပါ။", "In Terminal: curl -fsSL https://antigravity.google/cli/install.sh | bash, then run agy and sign in.")}`;
   $("#agyTest").classList.toggle("hide", !CFG.agy);
   $("#agyModel").value = st.agy_model || "";
-  $("#gKey").placeholder = CFG.gemini_key ? "✅ " + CFG.gemini_key : "AIza...";
+  $("#gKey").placeholder = CFG.gemini_key ? "✅ " + CFG.gemini_key : "AIza… / AQ.…";
   if ($("#aiKeyDel")) $("#aiKeyDel").onclick = async (e) => { e.preventDefault(); await api("/api/settings", { json: { claude_key: "-" } }); loadConfig(); };
   $("#sysInfo").textContent = `Gemini keys: ${CFG.gemini_keys}   Claude API: ${CFG.claude ? "✅" : "—"}   Claude Code: ${CFG.claude_code ? "✅" : "—"}   agy: ${CFG.agy ? "✅" : "—"}   ${L("စာရေး", "Writer")}: ${CFG.settings.ai_provider}   Whisper: ${CFG.whisper ? "✅" : "—"}\n` +
     `Models: ${JSON.stringify(CFG.models, null, 1)}\n` + (CFG.mock ? L("⚠️ MOCK_MODE — AI အစစ် မသုံးပါ (စမ်းသပ်ရန်)", "⚠️ MOCK_MODE — no real AI (testing)") : "");

@@ -207,8 +207,9 @@ def save_settings(data: dict = Body(...)):
         if k == "-":
             settings.set_secret("gemini_key", "")
         elif k:
-            if not k.startswith("AIza"):
-                raise HTTPException(400, "Gemini API key က AIza နဲ့ စရမယ် (aistudio.google.com/apikey)")
+            # AI Studio keys start with "AIza" (older) or "AQ." (newer) — accept any key that looks like a key
+            if len(k) < 20 or any(c.isspace() for c in k):
+                raise HTTPException(400, "Gemini API key မှားနေတယ် — aistudio.google.com/apikey က key အပြည့်ကို copy ယူပါ")
             settings.set_secret("gemini_key", k)
             config.GEMINI_API_KEYS.insert(0, k)
     return settings.save(data)
