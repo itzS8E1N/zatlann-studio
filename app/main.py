@@ -123,7 +123,14 @@ def _busy(job, vids_ok=True):
 @app.get("/")
 def index():
     # no-cache: the Mac app's web view must check for a newer page every time (updates arrive via git pull)
-    return FileResponse(config.STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+    # add ?v=<file time> to every /static/*.css|js link so the web view never mixes a new page with an old stylesheet
+    html = (config.STATIC_DIR / "index.html").read_text(encoding="utf-8")
+
+    def ver(m):
+        f = config.STATIC_DIR / m.group(1)
+        return f'/static/{m.group(1)}?v={int(f.stat().st_mtime)}' if f.exists() else m.group(0)
+    html = re.sub(r"/static/([\w.-]+\.(?:css|js))(?![?\w])", ver, html)
+    return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/static/{name}")
