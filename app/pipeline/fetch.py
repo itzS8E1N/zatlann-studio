@@ -43,7 +43,7 @@ def download(url, out_dir: Path, name="source", max_height=1920):
 def _flat_search(prefix, query, n=8):
     from yt_dlp import YoutubeDL
     try:
-        with YoutubeDL(_ydl_opts({"extract_flat": True, "skip_download": True})) as y:
+        with YoutubeDL(_ydl_opts({"extract_flat": True, "skip_download": True, "socket_timeout": 15})) as y:
             res = y.extract_info(f"{prefix}{n}:{query}", download=False)
     except Exception as e:  # noqa
         return [], str(e)[:200]
@@ -106,11 +106,14 @@ def tiktok_search(queries, limit=24):
             if config.COOKIES_FILE and Path(config.COOKIES_FILE).exists():
                 ctx.add_cookies(_netscape_cookies(config.COOKIES_FILE))
             page = ctx.new_page()
-            for q in queries[:3]:
-                page.goto(f"https://www.tiktok.com/search/video?q={quote(q)}", timeout=45000)
-                page.wait_for_timeout(7000)
+            for q in queries[:2]:
+                page.goto(f"https://www.tiktok.com/search/video?q={quote(q)}", timeout=25000)
+                try:   # wait for results instead of a fixed pause
+                    page.wait_for_selector('a[href*="/video/"]', timeout=9000)
+                except Exception:  # noqa
+                    pass
                 page.mouse.wheel(0, 2500)
-                page.wait_for_timeout(2500)
+                page.wait_for_timeout(1500)
                 found = page.evaluate("""() => [...document.querySelectorAll('a[href*="/video/"]')].map(a => {
                     const card = a.closest('[data-e2e="search_video-item"]') || a.closest('div[class*="DivItemContainer"]') || a.parentElement;
                     const img = card ? card.querySelector('img') : null;

@@ -41,20 +41,25 @@ def gemini_ok():
     return bool(config.GEMINI_API_KEYS)
 
 
-def ask(prompt, media=None, as_json=True, system=None, mock=None, need_audio=False, temperature=0.9):
-    """media: list of str or (bytes, mime). mock: value returned in MOCK_MODE."""
+def ask(prompt, media=None, as_json=True, system=None, mock=None, need_audio=False, temperature=0.9, quick=False):
+    """media: list of str or (bytes, mime). mock: value returned in MOCK_MODE.
+    quick=True: a small helper task (keywords etc.) — fastest brain first, short time limit."""
     if config.MOCK_MODE:
         return mock
     has_audio = need_audio or any(not isinstance(m, str) and not m[1].startswith("image/") for m in media or [])
     last = None
-    for who in order(has_audio):
+    who_list = order(has_audio)
+    if quick and "gemini" in who_list:
+        who_list = ["gemini"] + [w for w in who_list if w != "gemini"]
+    limit = 150 if quick else 900
+    for who in who_list:
         if not usable(who):
             continue
         try:
             if who == "claude_code":
-                return claude_cli.generate_text(prompt, media, as_json, system, temperature)
+                return claude_cli.generate_text(prompt, media, as_json, system, temperature, timeout=limit)
             if who == "agy":
-                return agy_cli.generate_text(prompt, media, as_json, system, temperature)
+                return agy_cli.generate_text(prompt, media, as_json, system, temperature, timeout=limit)
             if who == "claude":
                 return claude.generate_text(prompt, media, as_json, system, temperature)
             return gemini.generate_text(prompt, media, as_json, system, temperature)

@@ -86,11 +86,12 @@ def st_check(job):
     kw = llm.ask(prompts.KEYWORDS.format(title=src.get("title", ""), uploader=src.get("uploader", ""),
                                          description=(src.get("description") or "")[:600],
                                          transcript=" ".join(x.get("text", "") for x in tr.get("segments", []))[:800]),
-                 media=_frames_media(frames), mock=mock, temperature=0.4)
+                 media=_frames_media(frames), mock=mock, temperature=0.4, quick=True)
     if config.MOCK_MODE:
         tt, tt_err, sources = [], "MOCK_MODE — မရှာပါ", []
     else:
-        tt, tt_err = fetch.tiktok_search((kw.get("my") or []) + (kw.get("en") or [])[:1])
+        job.log("🔎 TikTok မှာ ရှာနေတယ် (၁ မိနစ်လောက်)...")
+        tt, tt_err = fetch.tiktok_search(((kw.get("my") or [])[:1] + (kw.get("en") or [])[:1]))
         job.log("🔎 မူရင်း source (YouTube/Bilibili) ရှာနေတယ်...")
         sources = fetch.search_sources(kw)
     burmese_hits = [x for x in tt if x.get("burmese")]
