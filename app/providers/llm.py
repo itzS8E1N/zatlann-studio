@@ -41,7 +41,12 @@ def gemini_ok():
     return bool(config.GEMINI_API_KEYS)
 
 
-def ask(prompt, media=None, as_json=True, system=None, mock=None, need_audio=False, temperature=0.9, quick=False):
+LAST = {"who": None}       # which brain answered the last request (shown in the editor Assistant)
+NAMES = {"claude_code": "Claude", "claude": "Claude", "agy": "Gemini", "gemini": "Gemini"}
+
+
+def ask(prompt, media=None, as_json=True, system=None, mock=None, need_audio=False, temperature=0.9, quick=False,
+        prefer=None):
     """media: list of str or (bytes, mime). mock: value returned in MOCK_MODE.
     quick=True: a small helper task (keywords etc.) — fastest brain first, short time limit."""
     if config.MOCK_MODE:
@@ -51,10 +56,14 @@ def ask(prompt, media=None, as_json=True, system=None, mock=None, need_audio=Fal
     who_list = order(has_audio)
     if quick and "gemini" in who_list:
         who_list = ["gemini"] + [w for w in who_list if w != "gemini"]
+    if prefer in ("claude", "gemini") and not has_audio:      # a brain the user picked goes first
+        first = ["claude_code", "claude"] if prefer == "claude" else ["agy", "gemini"]
+        who_list = first + [w for w in who_list if w not in first]
     limit = 150 if quick else 900
     for who in who_list:
         if not usable(who):
             continue
+        LAST["who"] = NAMES.get(who)
         try:
             if who == "claude_code":
                 return claude_cli.generate_text(prompt, media, as_json, system, temperature, timeout=limit)

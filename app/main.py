@@ -607,7 +607,7 @@ def assist(data: dict = Body(...)):
         raise HTTPException(400, "စာ ရေးပါ")
     try:
         return editor.assist(msg[:1500], data.get("state") or {}, data.get("history") or [],
-                             point=data.get("point"), frame=data.get("frame"))
+                             point=data.get("point"), frame=data.get("frame"), brain=data.get("brain"))
     except llm.ERRORS as e:
         raise HTTPException(503, str(e))
 

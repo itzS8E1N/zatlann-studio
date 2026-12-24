@@ -12,13 +12,20 @@ ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv4
        "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2", "-movflags", "+faststart"]
 
 
+def _ffmpeg_msg(err):
+    if "No such filter: 'ass'" in err or "No such filter: 'subtitles'" in err:
+        return ("ffmpeg မှာ မြန်မာစာတန်း ထည့်တဲ့ အပိုင်း (libass) မပါဘူး — ffmpeg-full ကို နောက်ကွယ်မှာ ထည့်နေတယ်။ "
+                "ခဏနေ ZatLann ကို ပိတ်ပြီး ပြန်ဖွင့်ပြီး 🔄 ပြန်စမ်း နှိပ်ပါ")
+    return "ffmpeg: " + err
+
+
 def run(cmd, progress=None, total=None):
     """Run ffmpeg. If progress(pct) and total seconds are given, report 0-100 while it works."""
     base = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
     if not (progress and total):
         p = subprocess.run(base + [str(c) for c in cmd], capture_output=True, text=True)
         if p.returncode != 0:
-            raise RuntimeError("ffmpeg: " + p.stderr[-1500:])
+            raise RuntimeError(_ffmpeg_msg( p.stderr[-1500:]))
         return
     p = subprocess.Popen(base + ["-progress", "pipe:1", "-nostats"] + [str(c) for c in cmd],
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -39,7 +46,7 @@ def run(cmd, progress=None, total=None):
     reader.join(5)
     err = "".join(err_lines)
     if code != 0:
-        raise RuntimeError("ffmpeg: " + err[-1500:])
+        raise RuntimeError(_ffmpeg_msg( err[-1500:]))
     progress(100)
 
 

@@ -27,7 +27,8 @@ if ! command -v brew >/dev/null 2>&1; then
   for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do [ -x "$b" ] && eval "$("$b" shellenv)"; done
 fi
 need=()
-command -v ffmpeg >/dev/null 2>&1 || need+=(ffmpeg)
+# ffmpeg-full: the plain Homebrew ffmpeg has no libass, so subtitles can't be burned in
+[ -x /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg ] || [ -x /usr/local/opt/ffmpeg-full/bin/ffmpeg ] || need+=(ffmpeg-full)
 command -v git >/dev/null 2>&1 || need+=(git)
 [ -x "$(brew --prefix)/bin/python3.12" ] || need+=(python@3.12)
 if [ ${#need[@]} -gt 0 ]; then info "Installing ${need[*]} (first time only, a few minutes)"; brew install "${need[@]}"; fi

@@ -290,7 +290,7 @@ def st_render(job):
         total = max(media.duration(base), media.duration(nar) if nar.exists() else 0)
     media.render(src, out, regions=regs,
                  ass=ass, narration=nar if nar.exists() else None,
-                 orig_volume=float(o.get("orig_volume", 0.3)), logo=logo, logo_opts=st,
+                 orig_volume=float(o.get("orig_volume", 0.15)), logo=logo, logo_opts=st,
                  music=music, music_volume=float(o.get("music_volume", 0.08)), total=total,
                  duck=o.get("duck", True), progress=lambda pct: job.progress(share + pct * (95 - share) / 100))
     t0, t1 = float(o.get("trim_start") or 0), float(o.get("trim_end") or 0)

@@ -322,7 +322,7 @@ def _frame_bytes(frame):
     return raw if len(raw) <= 900_000 else None
 
 
-def assist(message, state, history=None, point=None, frame=None):
+def assist(message, state, history=None, point=None, frame=None, brain=None):
     hist = "\n".join(f"{'User' if h.get('role') == 'user' else 'Assistant'}: {h.get('text', '')}" for h in (history or [])[-8:]) or "(none)"
     pt = _point_text(point)
     prompt = prompts.EDIT_ASSIST.format(state=_state_text(state), keys=_keys_text(), history=hist,
@@ -330,7 +330,7 @@ def assist(message, state, history=None, point=None, frame=None):
                                         style=prompts.BURMESE_STYLE)
     pic = _frame_bytes(frame) if pt else None
     media = [(pic, "image/jpeg")] if pic else None
-    res = llm.ask(prompt, media=media, mock=_mock_assist(message, state), temperature=0.4) or {}
+    res = llm.ask(prompt, media=media, mock=_mock_assist(message, state), temperature=0.4, prefer=brain) or {}
     ops = validate_ops(res.get("ops"), len(state.get("segments", [])), len(state.get("regions", [])),
                        len(state.get("overlays") or []), len(state.get("clips") or []))
-    return {"reply": str(res.get("reply") or "")[:600], "ops": ops}
+    return {"reply": str(res.get("reply") or "")[:600], "ops": ops, "by": llm.LAST.get("who")}

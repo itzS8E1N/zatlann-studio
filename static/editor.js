@@ -4,7 +4,7 @@
 "use strict";
 const OUT_W = 1080, OUT_H = 1920;
 const DEF = { subtitles: true, font_size: 62, sub_style: "classic", sub_color: "", sub_animate: true, sub_margin: "auto",
-  hook_title: false, hook_color: "", hook_seconds: 3, blur_text: true, voice: "nilar", orig_volume: 0.3, music: "",
+  hook_title: false, hook_color: "", hook_seconds: 3, blur_text: true, voice: "nilar", orig_volume: 0.15, music: "",
   music_volume: 0.08, duck: true, logo: true, logo_pos: "tr", logo_width: 220, logo_opacity: 0.92, trim_start: 0, trim_end: 0, sub_template: "" };
 const COLORS = ["", "#FFFFFF", "#FFE600", "#FFB020", "#4DE1FF", "#7CFF9B", "#FF8FD8", "#FF5A5A"];
 const fmt = (t) => { t = Math.max(0, t || 0); const m = Math.floor(t / 60), s = t - m * 60; return `${m}:${s.toFixed(1).padStart(4, "0")}`; };
@@ -151,7 +151,10 @@ function build() {
   </section>
   <button class="ed-ai-fab" id="edAIfab"><span class="spark">${SVG.spark}</span><span>Assistant</span></button>
   <aside class="ed-ai glass" id="edAI" aria-hidden="true">
-    <header><b class="ai-ttl">${SVG.spark}Assistant</b><span class="small">${L("ပြင်ချင်တာ ရေးလိုက်ရုံပဲ", "Just type what to change")}</span><button class="ed-icon" id="edAIx">✕</button></header>
+    <header><b class="ai-ttl">${SVG.spark}Assistant</b>
+      <div class="ai-brain" id="aiBrain" role="radiogroup" aria-label="AI">
+        <button type="button" data-b="auto">Auto</button><button type="button" data-b="claude">Claude</button><button type="button" data-b="gemini">Gemini</button>
+      </div><button class="ed-icon" id="edAIx">✕</button></header>
     <div class="ai-msgs" id="aiMsgs"></div>
     <div class="ai-chips" id="aiChips"></div>
     <div class="ai-point hide" id="aiPoint"></div>
@@ -363,6 +366,7 @@ function regionOn(r, a) { if (!a) return false; return a.c.src === "self" ? a.sr
 function srcTimeNow() { const a = clipAt(E.t); return a && a.c.src === "self" ? a.srcT : E.t; }
 function syncMedia(force) {
   const v1 = $("#edVid"); if (!v1) return;
+  const seekNar = force;     // only a real seek moves the voice; a clip change must not (that made it stutter)
   const a = clipAt(Math.min(E.t, Math.max(0, E.vtotal - 0.001)));
   if (a) {
     const v = vidFor(a.c.src), other = vidFor(a.c.src === "movie" ? "self" : "movie");
@@ -374,12 +378,14 @@ function syncMedia(force) {
     if (v.playbackRate !== a.c.speed) v.playbackRate = a.c.speed;
     if (force || Math.abs(v.currentTime - want) > 0.3 * Math.max(1, a.c.speed)) { try { v.currentTime = want; } catch (e) {} }
     if (E.playing) { if (past) v.pause(); else if (v.paused) v.play().catch(() => {}); }
-    v.muted = !(E.opts.orig_volume > 0 && (a.c.vol ?? 1) > 0); v.volume = clamp(E.opts.orig_volume * (a.c.vol ?? 1), 0, 1);
+    const speaking = E.nar && !!activeSub(E.t);   // like the export: the original sound dips under the voice
+    v.muted = !(E.opts.orig_volume > 0 && (a.c.vol ?? 1) > 0);
+    v.volume = clamp(E.opts.orig_volume * (a.c.vol ?? 1) * (E.opts.duck !== false && speaking ? 0.25 : 1), 0, 1);
     clipFx(a);
   }
   if (E.nar) {
     const nd = E.nar.duration || 1e9;
-    if (E.t < nd && (force || Math.abs(E.nar.currentTime - E.t) > 0.3)) { try { E.nar.currentTime = E.t; } catch (e) {} }
+    if (E.t < nd && (seekNar || Math.abs(E.nar.currentTime - E.t) > 0.6)) { try { E.nar.currentTime = E.t; } catch (e) {} }
     if (E.playing && E.t < nd && E.nar.paused) E.nar.play().catch(() => {});
   }
 }
@@ -399,6 +405,9 @@ function clipFx(a) {
 function loop() {
   if (!E.playing) return;
   E.t = (performance.now() - E.clock) / 1000;
+  // follow the voice's own clock while it plays, so picture and words never pull against each other
+  if (E.nar && !E.nar.paused && !E.nar.seeking && E.nar.currentTime > 0 && E.t < (E.nar.duration || 0)
+      && Math.abs(E.nar.currentTime - E.t) < 0.6) { E.t = E.nar.currentTime; E.clock = performance.now() - E.t * 1000; }
   const [, b] = range();
   if (E.t >= b) { E.t = b; pause(); }
   syncMedia(false);
@@ -1483,7 +1492,7 @@ async function aiAsk(text) {
   tick(); const tT = setInterval(tick, 2600);
   let res;
   try {
-    res = await api("/api/assist", { json: { message: text, history: E.chat.slice(-8), point, frame,
+    res = await api("/api/assist", { json: { message: text, history: E.chat.slice(-8), point, frame, brain: aiBrain(),
       state: { segments: E.segs, regions: E.regs, options: E.opts, title: E.title, caption: E.caption, duration: E.total, clips: E.clips, overlays: E.ovs } } });
   } catch (e) {
     clearInterval(tT); typing.remove(); aiBubble("ai err", "⚠️ " + tr(e.message));
@@ -1494,6 +1503,7 @@ async function aiAsk(text) {
   const b = $(".b", typing);
   await typeInto(b, res.reply || (res.ops.length ? L("ပြင်ပေးလိုက်ပြီ ✨", "Done ✨") : L("နားမလည်ဘူး — နည်းနည်း ထပ်ရှင်းပြပေးပါ", "I didn't get that — could you say it another way?")));
   E.chat.push({ role: "ai", text: b.textContent });
+  if (res.by) { const by = document.createElement("span"); by.className = "ai-by"; by.textContent = "— " + res.by; typing.appendChild(by); }
   if (res.ops && res.ops.length) {
     const before = snap();
     E.undo.push(before); E.redo = []; updUndo();
@@ -1601,3 +1611,14 @@ function chunks(t) { const a = [...t], n = Math.max(1, Math.ceil(a.length / 40))
 
 window.openEditor = openEditor;
 })();
+
+
+// ---- Assistant brain: Auto / Claude / Gemini (remembered) ----
+function aiBrain() { try { return localStorage.getItem("zl-ai-brain") || "auto"; } catch (_) { return "auto"; } }
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#aiBrain [data-b]"); if (!b) return;
+  try { localStorage.setItem("zl-ai-brain", b.dataset.b); } catch (_) {}
+  markBrain();
+});
+function markBrain() { $$("#aiBrain [data-b]").forEach((x) => x.setAttribute("aria-checked", String(x.dataset.b === aiBrain()))); }
+new MutationObserver(() => { if ($("#aiBrain") && !$("#aiBrain [aria-checked]")) markBrain(); }).observe(document.body, { childList: true });
