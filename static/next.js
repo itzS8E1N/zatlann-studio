@@ -1,4 +1,4 @@
-/* ZatLann Next — the studio shell: library sidebar, drag & drop, batch links, ⌘K palette, shortcuts.
+/* Studio shell: library sidebar, drag & drop, batch links, ⌘K palette, shortcuts.
    Sits on top of app.js / editor.js and only uses their public functions (showTab, openJob, pollRecap, api, …). */
 (() => {
   const ICON = {
@@ -20,7 +20,7 @@
   const side = document.createElement("aside");
   side.className = "side"; side.id = "side";
   side.innerHTML = `
-    <div class="side-brand">${$(".brand .dot").outerHTML}<span>ZatLann <em class="next-tag">Next</em></span></div>
+    <div class="side-brand">${$(".brand .dot").outerHTML}<span>ZatLann Studio</span></div>
     <button class="side-new" id="sideNew">${ICON.plus}<span>${L("Video အသစ်", "New video")}</span><kbd>${KEY}N</kbd></button>
     <label class="side-search">${ICON.search}<input id="sideFind" placeholder="${L("ရှာမယ်…", "Search…")}"><kbd>${KEY}K</kbd></label>
     <div class="side-h">${L("ကိုယ့် Video များ", "Library")}</div>

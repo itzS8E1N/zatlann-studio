@@ -226,23 +226,23 @@ try {
     </div>
     <div class="cc-row" id="ccRow"><span id="ccNow"></span><button class="mini" id="ccTest" data-en="Test Claude Code">Claude Code စမ်း</button></div>
     <div class="cc-row" id="agyRow"><span id="agyNow"></span><button class="mini" id="agyTest" data-en="Test Gemini">Gemini စမ်း</button></div>
-    <label><span data-en="Gemini model for agy (blank = its default; see `agy models`)">agy Gemini model (အလွတ်ထားရင် default — `agy models` နဲ့ ကြည့်)</span>
+    <label><span class="lbl-row"><span data-en="agy Gemini model">agy Gemini model</span><button type="button" class="qhelp" data-help-my="အလွတ်ထားရင် agy ရဲ့ default model ကို သုံးမယ်။ ရနိုင်တဲ့ model တွေကို Terminal မှာ `agy models` နဲ့ ကြည့်ပါ။" data-help-en="Leave blank to use agy's default model. See the available models with `agy models` in Terminal.">?</button></span>
       <input id="agyModel" placeholder="gemini-3.1-pro" autocomplete="off"></label>
-    <label><span data-en="Gemini API key (aistudio.google.com/apikey) — for pictures and Gemini voices">Gemini API key (aistudio.google.com/apikey) — ပုံထုတ်ဖို့၊ Gemini အသံအတွက်</span>
+    <label><span class="lbl-row"><span>Gemini API key</span><button type="button" class="qhelp" data-help-my="aistudio.google.com/apikey မှာ အခမဲ့ ရယူပါ။ ပုံထုတ်ဖို့နဲ့ Gemini အသံတွေ (Kore, Aoede, Puck …) သုံးဖို့ လိုတယ်။ Google AI Pro subscription ထဲမှာ ဒီ key မပါပါ။" data-help-en="Get one free at aistudio.google.com/apikey. Needed for pictures and the Gemini voices (Kore, Aoede, Puck …). It is not included in the Google AI Pro subscription.">?</button></span>
       <span class="keybox"><input type="password" id="gKey" autocomplete="off" placeholder="AIza..."><button class="mini" id="gTest" data-en="Test">စမ်းကြည့်</button></span></label>
-    <label><span data-en="Claude API key (from platform.claude.com) — not needed with Claude Code">Claude API key (platform.claude.com က) — Claude Code ရှိရင် မလိုပါ</span>
+    <label><span class="lbl-row"><span>Claude API key</span><button type="button" class="qhelp" data-help-my="platform.claude.com က key ပါ။ Claude Code ရှိရင် မလိုပါ — Claude Code က မင်းရဲ့ Claude subscription နဲ့ ရေးတာမို့ API ပိုက်ဆံ မကုန်ပါ။" data-help-en="A key from platform.claude.com. Not needed when Claude Code is found — Claude Code writes with your Claude subscription, so there is no API bill.">?</button></span>
       <span class="keybox"><input type="password" id="aiKey" autocomplete="off" placeholder="sk-ant-..."><button class="mini" id="aiTest" data-en="Test">စမ်းကြည့်</button></span></label>
     <p class="small" id="aiKeyNow"></p>
     <button class="big" id="aiSave" data-en="Save">သိမ်းမယ်</button>
   </div>
   <div class="card glass hide" id="saveCard">
     <h2 data-en="Save finished videos">ပြီးတဲ့ video တွေ သိမ်းမယ့်နေရာ</h2>
-    <label class="sw-row"><span data-en="Copy every finished video into a folder on this Mac">ပြီးတဲ့ video တိုင်းကို ဒီ Mac ထဲက folder မှာ အလိုလို သိမ်းမယ်</span><input type="checkbox" id="autoSave"></label>
-    <label><span data-en="Folder">Folder</span><input id="saveFolder" placeholder="~/Movies/ZatLann Next"></label>
+    <label class="sw-row"><span class="lbl-row"><span data-en="Save automatically">အလိုလို သိမ်းမယ်</span><button type="button" class="qhelp" data-help-my="ပြီးတဲ့ video တိုင်းကို ဒီ Mac ထဲက အောက်က folder ထဲကို အလိုလို copy ကူးပေးမယ်။" data-help-en="Copies every finished video into the folder below on this Mac.">?</button></span><input type="checkbox" id="autoSave"></label>
+    <label><span data-en="Folder">Folder</span><input id="saveFolder" placeholder="~/Movies/ZatLann Studio"></label>
     <button class="big" id="saveFolderGo" data-en="Save">သိမ်းမယ်</button>
   </div>
   <div class="card glass">
-    <h2>Google Vids</h2>
+    <h2>Google Vids <button type="button" class="qhelp" data-help-my="AI ဇာတ်လမ်း scene တွေကို Google Vids နဲ့ အလိုအလျောက် ထုတ်ဖို့ Google အကောင့် ချိတ်ပါ။" data-help-en="Connect a Google account to make AI story scenes with Google Vids automatically.">?</button></h2>
     <div id="vidsCard" class="vids-card"></div>
   </div>
   <div class="card glass">

@@ -270,15 +270,15 @@ function fillConfig() {
   $$("#voiceGrid button").forEach((b) => b.onclick = () => preview(b.dataset.pv, $("#pvText").value, b));
   $("#aiTrans").value = st.transcriber || "whisper"; $("#aiWModel").value = st.whisper_model || "small";
   $("#aiProv").value = st.ai_provider || "auto"; $("#aiCModel").value = st.claude_model || "claude-sonnet-5-5";
-  $("#aiKeyNow").innerHTML = (CFG.claude_key ? `✅ Claude key: <b>${esc(CFG.claude_key)}</b> · <a href="#" id="aiKeyDel">${L("ဖျက်", "remove")}</a>` : L("Claude key မထည့်ရသေးပါ", "No Claude key yet")) +
-    (CFG.whisper ? "" : ` · ⚠️ ${L("Whisper မတင်ရသေးပါ — update.sh run ပါ", "Whisper not installed yet — run update.sh")}`);
+  $("#aiKeyNow").innerHTML = (CFG.claude_key ? `✅ Claude key: <b>${esc(CFG.claude_key)}</b> · <a href="#" id="aiKeyDel">${L("ဖျက်", "remove")}</a>` : "") +
+    (CFG.whisper ? "" : `⚠️ ${L("Whisper မတင်ရသေးပါ — update.sh run ပါ", "Whisper not installed yet — run update.sh")}`);
   $("#ccNow").innerHTML = CFG.claude_code
-    ? `<span class="dot-on"></span><b>Claude Code</b> ${L("ရှိတယ် — Claude subscription နဲ့ ရေးမယ် (API ပိုက်ဆံ မကုန်)", "found — writes with your Claude subscription (no API bill)")}`
-    : `— Claude Code ${L("မရှိ (Mac မှာ start-mac.sh နဲ့ ဖွင့်ရင် သုံးလို့ရ)", "not found (available when you run it on your Mac with start-mac.sh)")}`;
+    ? `<span class="dot-on"></span><b>Claude Code</b> ✓ ${qhelp("ရှိတယ် — Claude subscription နဲ့ ရေးမယ် (API ပိုက်ဆံ မကုန်)", "Found — writes with your Claude subscription (no API bill)")}`
+    : `— Claude Code ${L("မရှိ", "not found")} ${qhelp("Mac မှာ start-mac.sh နဲ့ ဖွင့်ရင် သုံးလို့ရတယ်။", "Available when you run it on your Mac with start-mac.sh.")}`;
   $("#ccTest").classList.toggle("hide", !CFG.claude_code);
   $("#agyNow").innerHTML = CFG.agy
-    ? `<span class="dot-on"></span><b>Gemini (agy)</b> ${L("ရှိတယ် — Google AI Pro account နဲ့ ရေးမယ်", "found — writes with your Google AI Pro account")}`
-    : `— Gemini (agy) ${L("မရှိ — Terminal မှာ: curl -fsSL https://antigravity.google/cli/install.sh | bash ပြီးရင် agy ဖွင့်ပြီး login", "not found — in Terminal: curl -fsSL https://antigravity.google/cli/install.sh | bash, then run agy and sign in")}`;
+    ? `<span class="dot-on"></span><b>Gemini (agy)</b> ✓ ${qhelp("ရှိတယ် — Google AI Pro account နဲ့ script ရေးမယ်။ အသံအတွက်တော့ မဟုတ်ပါ (အသံက Gemini API key လို)။", "Found — writes scripts with your Google AI Pro account. Not for voices (voices need a Gemini API key).")}`
+    : `— Gemini (agy) ${L("မရှိ", "not found")} ${qhelp("Terminal မှာ: curl -fsSL https://antigravity.google/cli/install.sh | bash ပြီးရင် agy ဖွင့်ပြီး login ဝင်ပါ။", "In Terminal: curl -fsSL https://antigravity.google/cli/install.sh | bash, then run agy and sign in.")}`;
   $("#agyTest").classList.toggle("hide", !CFG.agy);
   $("#agyModel").value = st.agy_model || "";
   $("#gKey").placeholder = CFG.gemini_key ? "✅ " + CFG.gemini_key : "AIza...";
@@ -1023,8 +1023,7 @@ async function renderVidsCard() {
   box.innerHTML = connected
     ? acctRow((ext && ext.account) || srv.account, srv.online, srv.online ? L("ချိတ်ထားတယ် · Chrome အလုပ်လုပ်နေတယ်", "Connected · Chrome online") : L("ချိတ်ထားတယ် · Chrome offline", "Connected · Chrome offline")) +
       `<div class="btns"><button id="vcManage">${L("စီမံမယ်", "Manage")}</button></div>`
-    : `<p class="small">${L("AI ဇာတ်လမ်း scene တွေကို Google Vids နဲ့ အလိုအလျောက် ထုတ်ဖို့ Google အကောင့် ချိတ်ပါ", "Connect a Google account to make AI story scenes with Google Vids automatically")}</p>
-       <button class="big" id="vcManage">${L("Google အကောင့် ချိတ်မယ်", "Connect Google account")}</button>`;
+    : `<button class="big" id="vcManage">${L("Google အကောင့် ချိတ်မယ်", "Connect Google account")}</button>`;
   $("#vcManage").onclick = showVidsModal;
 }
 
@@ -1066,3 +1065,39 @@ document.addEventListener("pointermove", (e) => {
   el.style.setProperty("--rx", ((0.5 - py) * 9).toFixed(2) + "deg"); el.style.setProperty("--ry", ((px - 0.5) * 11).toFixed(2) + "deg");
   el.style.setProperty("--gx", (px * 100).toFixed(1) + "%"); el.style.setProperty("--gy", (py * 100).toFixed(1) + "%");
 }, { passive: true });
+
+
+// ================= "?" help bubbles (long explanations hidden until you tap ?) =================
+function qhelp(my, en) { return `<button type="button" class="qhelp" data-help-my="${esc(my)}" data-help-en="${esc(en)}">?</button>`; }
+(function initHelp() {
+  // page/section descriptions → a ? next to the heading
+  $$("p.sub").forEach((p) => {
+    const h = p.previousElementSibling;
+    if (!h || !/^H[1-3]$/.test(h.tagName)) return;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "qhelp";
+    ["k-movie", "k-short"].forEach((c) => { if (p.classList.contains(c)) b.classList.add(c); });
+    b.dataset.helpMy = p.dataset.my ?? p.textContent; b.dataset.helpEn = p.dataset.en || b.dataset.helpMy;
+    h.appendChild(b); b.textContent = "?"; p.classList.add("hide", "sub-moved");
+  });
+  let pop = null, owner = null;
+  const close = () => { if (pop) { pop.classList.add("out"); const q = pop; setTimeout(() => q.remove(), 140); } if (owner) owner.setAttribute("aria-expanded", "false"); pop = owner = null; };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest(".qhelp");
+    if (!b) { if (pop && !e.target.closest(".qpop")) close(); return; }
+    e.preventDefault(); e.stopPropagation();
+    if (owner === b) return close();
+    close();
+    pop = document.createElement("div"); pop.className = "qpop"; pop.setAttribute("role", "tooltip");
+    pop.textContent = LANG === "en" ? b.dataset.helpEn : b.dataset.helpMy;
+    document.body.appendChild(pop); owner = b; b.setAttribute("aria-expanded", "true");
+    const r = b.getBoundingClientRect(), w = Math.min(320, innerWidth - 24);
+    pop.style.maxWidth = w + "px";
+    const pw = pop.offsetWidth, left = Math.max(12, Math.min(innerWidth - pw - 12, r.left + r.width / 2 - pw / 2));
+    const below = r.bottom + 10 + pop.offsetHeight < innerHeight;
+    pop.style.left = left + "px"; pop.style.top = (below ? r.bottom + 8 : r.top - pop.offsetHeight - 8) + "px";
+    pop.style.setProperty("--ax", (r.left + r.width / 2 - left) + "px"); pop.classList.toggle("up", !below);
+  }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  addEventListener("scroll", close, true); addEventListener("resize", close);
+})();
