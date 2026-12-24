@@ -1070,16 +1070,6 @@ document.addEventListener("pointermove", (e) => {
 // ================= "?" help bubbles (long explanations hidden until you tap ?) =================
 function qhelp(my, en) { return `<button type="button" class="qhelp" data-help-my="${esc(my)}" data-help-en="${esc(en)}">?</button>`; }
 (function initHelp() {
-  // page/section descriptions → a ? next to the heading
-  $$("p.sub").forEach((p) => {
-    const h = p.previousElementSibling;
-    if (!h || !/^H[1-3]$/.test(h.tagName)) return;
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "qhelp";
-    ["k-movie", "k-short"].forEach((c) => { if (p.classList.contains(c)) b.classList.add(c); });
-    b.dataset.helpMy = p.dataset.my ?? p.textContent; b.dataset.helpEn = p.dataset.en || b.dataset.helpMy;
-    h.appendChild(b); b.textContent = "?"; p.classList.add("hide", "sub-moved");
-  });
   let pop = null, owner = null;
   const close = () => { if (pop) { pop.classList.add("out"); const q = pop; setTimeout(() => q.remove(), 140); } if (owner) owner.setAttribute("aria-expanded", "false"); pop = owner = null; };
   document.addEventListener("click", (e) => {
