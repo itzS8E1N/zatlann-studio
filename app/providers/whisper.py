@@ -17,7 +17,12 @@ def available():
 
 
 def wanted():
-    return settings.load().get("transcriber", "whisper") == "whisper" and available()
+    """Whisper listens only when chosen, or as a fallback when Gemini has no key."""
+    if not available():
+        return False
+    if settings.load().get("transcriber", "gemini") == "whisper":
+        return True
+    return not config.GEMINI_API_KEYS
 
 
 def _load():

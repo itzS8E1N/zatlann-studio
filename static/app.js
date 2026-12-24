@@ -269,7 +269,7 @@ function fillConfig() {
   if (CFG.has_logo) { const u = "/assets/logo.png?" + Date.now(); $("#logoImg").src = u; $("#hdrLogo").src = u; $("#hdrLogo").style.display = "block"; $("#hdrDot").style.display = "none"; }
   $("#voiceGrid").innerHTML = CFG.voices.map((v) => `<button ${v.ready ? "" : "disabled"} data-pv="${v.id}">▶ ${esc(vname(v))}</button>`).join("");
   $$("#voiceGrid button").forEach((b) => b.onclick = () => preview(b.dataset.pv, $("#pvText").value, b));
-  $("#aiTrans").value = st.transcriber || "whisper"; $("#aiWModel").value = st.whisper_model || "small";
+  $("#aiTrans").value = st.transcriber || "gemini"; $("#aiWModel").value = st.whisper_model || "small";
   $("#aiProv").value = st.ai_provider || "auto"; $("#aiCModel").value = st.claude_model || "claude-sonnet-5-5";
   $("#aiKeyNow").innerHTML = (CFG.claude_key ? `✅ Claude key: <b>${esc(CFG.claude_key)}</b> · <a href="#" id="aiKeyDel">${L("ဖျက်", "remove")}</a>` : "") +
     (CFG.whisper ? "" : `⚠️ ${L("Whisper မတင်ရသေးပါ — update.sh run ပါ", "Whisper not installed yet — run update.sh")}`);
