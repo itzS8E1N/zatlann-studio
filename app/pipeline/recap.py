@@ -288,9 +288,20 @@ def st_render(job):
         edl.build_base(job, clips, base, regions=regs, progress=lambda pct: job.progress(pct * share / 100))
         src, regs = base, []
         total = max(media.duration(base), media.duration(nar) if nar.exists() else 0)
+    orig_vol = float(o.get("orig_volume", 0.15))
+    if o.get("remove_voice", True):      # drop the original people's voices, keep the background music/effects
+        from ..providers import separate
+        if separate.available():
+            try:
+                src = separate.background_video(src, job.dir, log=job.log)
+                orig_vol = min(1.0, max(orig_vol * 3, 0.35))     # no voices left in it, so it can be louder
+            except Exception as e:  # noqa
+                job.log(f"⚠️ အသံ ခွဲလို့ မရပါ — မူရင်းအသံ အတိုင်း ထားမယ် ({str(e)[:120]})")
+        else:
+            job.log("⚠️ အသံခွဲတဲ့ Demucs မရှိသေးဘူး (နောက်ကွယ်မှာ ထည့်နေတယ်) — ဒီတစ်ခါ မူရင်းအသံ အတိုင်း ထားမယ်")
     media.render(src, out, regions=regs,
                  ass=ass, narration=nar if nar.exists() else None,
-                 orig_volume=float(o.get("orig_volume", 0.15)), logo=logo, logo_opts=st,
+                 orig_volume=orig_vol, logo=logo, logo_opts=st,
                  music=music, music_volume=float(o.get("music_volume", 0.08)), total=total,
                  duck=o.get("duck", True), progress=lambda pct: job.progress(share + pct * (95 - share) / 100))
     t0, t1 = float(o.get("trim_start") or 0), float(o.get("trim_end") or 0)

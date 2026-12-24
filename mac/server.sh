@@ -29,6 +29,11 @@ if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -q " ass "; then
   echo "ffmpeg has no subtitle support — installing ffmpeg-full in the background (one time)…"
   ( HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg-full >>"$DIR/data/brew-ffmpeg.log" 2>&1 & )
 fi
+# Demucs splits voices from background music (big: PyTorch) — install once in the background
+if ! .venv/bin/python -c "import demucs" 2>/dev/null; then
+  echo "Installing Demucs (voice / music splitter) in the background (one time)…"
+  ( .venv/bin/pip install -q "demucs==4.0.1" "torch<2.9" "torchaudio<2.9" soundfile >>"$DIR/data/pip-demucs.log" 2>&1 & )
+fi
 unset ANTHROPIC_API_KEY   # Claude Code should use the Claude subscription, not API credit
 command -v claude >/dev/null && echo "Claude Code: $(command -v claude)" || echo "Claude Code not found — AI writing needs it (or a Gemini key)"
 echo "Starting the studio…"

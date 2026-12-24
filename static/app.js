@@ -421,7 +421,7 @@ function poll(key, fn, ms = 2500) { clearTimeout(state.timers[key]); state.timer
 function recapOptions() {
   return {
     mode: $("#rMode").value, voice: $("#rVoice").value, tone: $("#rTone").value, music: $("#rMusic").value,
-    check_duplicates: $("#rCheck").checked, review_script: $("#rReview").checked, blur_text: $("#rBlur").checked,
+    check_duplicates: $("#rCheck").checked, remove_voice: $("#rNoVoice").checked, review_script: $("#rReview").checked, blur_text: $("#rBlur").checked,
     blur_bottom: $("#rBlurBottom").checked, subtitles: $("#rSubs").checked, hook_title: $("#rHook").checked, logo: $("#rLogo").checked,
     orig_volume: +$("#rOrig").value, music_volume: +$("#rMusicVol").value, font_size: +$("#rFont").value,
     sub_style: $("#rSubStyle").value, sub_animate: $("#rSubAnim").checked, duck: $("#rDuck").checked,
