@@ -9,7 +9,7 @@ MUSIC_DIR.mkdir(exist_ok=True)
 DEFAULTS = {"logo_pos": "tr", "logo_width": 220, "logo_opacity": 0.92, "default_voice": "nilar",
             "channel_name": "TTKCL'S AI WORLD",
             # AI: "auto" = Gemini first, Claude if Gemini is busy/out of quota; "claude" = Claude first; "gemini" = Gemini only
-            "ai_provider": "auto", "claude_model": "claude-sonnet-5-5",
+            "ai_provider": "auto", "claude_model": "claude-sonnet-5-5", "agy_model": "",
             # speech-to-text: "whisper" (free, on this server) or "gemini"
             "transcriber": "whisper", "whisper_model": "small",
             # saved looks ("Styles"): [{"name": ..., "options": {...}}]; the default one is used for every new video

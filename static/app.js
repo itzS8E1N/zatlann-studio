@@ -231,7 +231,9 @@ function aiChip() {
   if (CFG.mock) who = "Test mode";
   else if (prov === "gemini") { who = "Gemini"; ok = !!CFG.gemini; }
   else if (prov === "claude" && CFG.claude) who = "Claude API · " + model;
+  else if (prov === "agy" && CFG.agy) who = "Gemini · AI Pro";
   else if (CFG.claude_code) who = "Claude Code · " + model;
+  else if (CFG.agy) who = "Gemini · AI Pro";
   else if (CFG.gemini) who = "Gemini";
   else if (CFG.claude) who = "Claude API · " + model;
   else { who = L("AI မချိတ်ရသေး", "No AI connected"); ok = false; }
@@ -274,10 +276,16 @@ function fillConfig() {
     ? `<span class="dot-on"></span><b>Claude Code</b> ${L("ရှိတယ် — Claude subscription နဲ့ ရေးမယ် (API ပိုက်ဆံ မကုန်)", "found — writes with your Claude subscription (no API bill)")}`
     : `— Claude Code ${L("မရှိ (Mac မှာ start-mac.sh နဲ့ ဖွင့်ရင် သုံးလို့ရ)", "not found (available when you run it on your Mac with start-mac.sh)")}`;
   $("#ccTest").classList.toggle("hide", !CFG.claude_code);
+  $("#agyNow").innerHTML = CFG.agy
+    ? `<span class="dot-on"></span><b>Gemini (agy)</b> ${L("ရှိတယ် — Google AI Pro account နဲ့ ရေးမယ်", "found — writes with your Google AI Pro account")}`
+    : `— Gemini (agy) ${L("မရှိ — Terminal မှာ: curl -fsSL https://antigravity.google/cli/install.sh | bash ပြီးရင် agy ဖွင့်ပြီး login", "not found — in Terminal: curl -fsSL https://antigravity.google/cli/install.sh | bash, then run agy and sign in")}`;
+  $("#agyTest").classList.toggle("hide", !CFG.agy);
+  $("#agyModel").value = st.agy_model || "";
+  $("#gKey").placeholder = CFG.gemini_key ? "✅ " + CFG.gemini_key : "AIza...";
   if ($("#aiKeyDel")) $("#aiKeyDel").onclick = async (e) => { e.preventDefault(); await api("/api/settings", { json: { claude_key: "-" } }); loadConfig(); };
-  $("#sysInfo").textContent = `Gemini keys: ${CFG.gemini_keys}   Claude API: ${CFG.claude ? "✅" : "—"}   Claude Code: ${CFG.claude_code ? "✅" : "—"}   ${L("စာရေး", "Writer")}: ${CFG.settings.ai_provider}   Whisper: ${CFG.whisper ? "✅" : "—"}\n` +
+  $("#sysInfo").textContent = `Gemini keys: ${CFG.gemini_keys}   Claude API: ${CFG.claude ? "✅" : "—"}   Claude Code: ${CFG.claude_code ? "✅" : "—"}   agy: ${CFG.agy ? "✅" : "—"}   ${L("စာရေး", "Writer")}: ${CFG.settings.ai_provider}   Whisper: ${CFG.whisper ? "✅" : "—"}\n` +
     `Models: ${JSON.stringify(CFG.models, null, 1)}\n` + (CFG.mock ? L("⚠️ MOCK_MODE — AI အစစ် မသုံးပါ (စမ်းသပ်ရန်)", "⚠️ MOCK_MODE — no real AI (testing)") : "");
-  if (!CFG.gemini && !CFG.claude && !CFG.claude_code && !CFG.mock) toast(L("⚠️ Gemini API key မထည့်ရသေးဘူး — .env ထဲ GEMINI_API_KEYS ထည့်ပါ", "⚠️ Gemini API key not set — add GEMINI_API_KEYS to .env"), true);
+  if (!CFG.gemini && !CFG.claude && !CFG.claude_code && !CFG.agy && !CFG.mock) toast(L("⚠️ Gemini API key မထည့်ရသေးဘူး — .env ထဲ GEMINI_API_KEYS ထည့်ပါ", "⚠️ Gemini API key not set — add GEMINI_API_KEYS to .env"), true);
 }
 async function preview(voice, text, btn) {
   const old = btn ? btn.innerHTML : ""; if (btn) btn.innerHTML = `<span class="spinner"></span>`;
@@ -295,10 +303,11 @@ document.addEventListener("click", (e) => {
 // ================= settings =================
 $("#aiSave").onclick = (e) => busyBtn(e.currentTarget, async () => {
   try {
-    const body = { transcriber: $("#aiTrans").value, whisper_model: $("#aiWModel").value, ai_provider: $("#aiProv").value, claude_model: $("#aiCModel").value };
+    const body = { transcriber: $("#aiTrans").value, whisper_model: $("#aiWModel").value, ai_provider: $("#aiProv").value, claude_model: $("#aiCModel").value, agy_model: $("#agyModel").value.trim() };
     if ($("#aiKey").value.trim()) body.claude_key = $("#aiKey").value.trim();
+    if ($("#gKey").value.trim()) body.gemini_key = $("#gKey").value.trim();
     await api("/api/settings", { json: body });
-    $("#aiKey").value = ""; toast(L("သိမ်းပြီး ✅", "Saved ✅")); loadConfig();
+    $("#aiKey").value = ""; $("#gKey").value = ""; toast(L("သိမ်းပြီး ✅", "Saved ✅")); loadConfig();
   } catch (er) { toast(er.message, true); }
 });
 $("#aiTest").onclick = (e) => busyBtn(e.currentTarget, async () => {
@@ -311,6 +320,16 @@ $("#aiTest").onclick = (e) => busyBtn(e.currentTarget, async () => {
 $("#ccTest").onclick = (e) => busyBtn(e.currentTarget, async () => {
   try { const r = await api("/api/ai/test", { json: { provider: "claude_code" } }); toast("✅ Claude Code: " + (r.reply || "OK")); }
   catch (er) { toast(er.message, true); }
+});
+$("#agyTest").onclick = (e) => busyBtn(e.currentTarget, async () => {
+  try { await api("/api/settings", { json: { agy_model: $("#agyModel").value.trim() } }); const r = await api("/api/ai/test", { json: { provider: "agy" } }); toast("✅ Gemini: " + (r.reply || "OK")); }
+  catch (er) { toast(er.message, true); }
+});
+$("#gTest").onclick = (e) => busyBtn(e.currentTarget, async () => {
+  try {
+    if ($("#gKey").value.trim()) { await api("/api/settings", { json: { gemini_key: $("#gKey").value.trim() } }); $("#gKey").value = ""; loadConfig(); }
+    const r = await api("/api/ai/test", { json: { provider: "gemini" } }); toast("✅ Gemini API: " + (r.reply || "OK"));
+  } catch (er) { toast(er.message, true); }
 });
 $("#saveSettings").onclick = async () => {
   await api("/api/settings", { json: { logo_pos: $("#logoPos").value, logo_width: +$("#logoWidth").value, logo_opacity: +$("#logoOpacity").value, default_voice: $("#defVoice").value } }).catch((e) => toast(e.message, true));

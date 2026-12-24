@@ -217,13 +217,19 @@ try {
         <select id="aiWModel"><option value="small" data-en="Small — faster">Small — မြန်</option><option value="medium" data-en="Medium — more accurate, slower">Medium — ပိုတိ၊ နှေး</option></select></label>
       <label><span data-en="Writing (scripts, parts, assistant)">စာရေးတာ (Script၊ Part ခွဲ၊ Assistant)</span>
         <select id="aiProv">
-          <option value="auto" data-en="Auto — Claude Code (subscription) → Gemini → Claude API">Auto — Claude Code (subscription) → Gemini → Claude API</option>
+          <option value="auto" data-en="Auto — Claude Code → Gemini (AI Pro) → Gemini API → Claude API">Auto — Claude Code → Gemini (AI Pro) → Gemini API → Claude API</option>
+          <option value="agy" data-en="Gemini (Google AI Pro) first">Gemini (Google AI Pro) အရင်</option>
           <option value="claude" data-en="Claude API first → Gemini as backup">Claude API အရင် → Gemini အရန်</option>
           <option value="gemini" data-en="Gemini only">Gemini ပဲ</option></select></label>
       <label><span data-en="Claude model">Claude model</span>
         <select id="aiCModel"><option value="claude-haiku-5-5" data-en="Haiku 5.5 — cheapest">Haiku 5.5 — အသက်သာဆုံး</option><option value="claude-sonnet-5-5" data-en="Sonnet 5.5 — best Burmese, costs more">Sonnet 5.5 — မြန်မာစာ ပိုကောင်း၊ ပိုကုန်</option><option value="claude-opus-5-5" data-en="Opus 5.5 — strongest (subscription use is best)">Opus 5.5 — အကောင်းဆုံး (subscription နဲ့ သုံးရင် ကောင်း)</option></select></label>
     </div>
     <div class="cc-row" id="ccRow"><span id="ccNow"></span><button class="mini" id="ccTest" data-en="Test Claude Code">Claude Code စမ်း</button></div>
+    <div class="cc-row" id="agyRow"><span id="agyNow"></span><button class="mini" id="agyTest" data-en="Test Gemini">Gemini စမ်း</button></div>
+    <label><span data-en="Gemini model for agy (blank = its default; see `agy models`)">agy Gemini model (အလွတ်ထားရင် default — `agy models` နဲ့ ကြည့်)</span>
+      <input id="agyModel" placeholder="gemini-3.1-pro" autocomplete="off"></label>
+    <label><span data-en="Gemini API key (aistudio.google.com/apikey) — for pictures and Gemini voices">Gemini API key (aistudio.google.com/apikey) — ပုံထုတ်ဖို့၊ Gemini အသံအတွက်</span>
+      <span class="keybox"><input type="password" id="gKey" autocomplete="off" placeholder="AIza..."><button class="mini" id="gTest" data-en="Test">စမ်းကြည့်</button></span></label>
     <label><span data-en="Claude API key (from platform.claude.com) — not needed with Claude Code">Claude API key (platform.claude.com က) — Claude Code ရှိရင် မလိုပါ</span>
       <span class="keybox"><input type="password" id="aiKey" autocomplete="off" placeholder="sk-ant-..."><button class="mini" id="aiTest" data-en="Test">စမ်းကြည့်</button></span></label>
     <p class="small" id="aiKeyNow"></p>
@@ -232,7 +238,7 @@ try {
   <div class="card glass hide" id="saveCard">
     <h2 data-en="Save finished videos">ပြီးတဲ့ video တွေ သိမ်းမယ့်နေရာ</h2>
     <label class="sw-row"><span data-en="Copy every finished video into a folder on this Mac">ပြီးတဲ့ video တိုင်းကို ဒီ Mac ထဲက folder မှာ အလိုလို သိမ်းမယ်</span><input type="checkbox" id="autoSave"></label>
-    <label><span data-en="Folder">Folder</span><input id="saveFolder" placeholder="~/Movies/ZatLann Studio"></label>
+    <label><span data-en="Folder">Folder</span><input id="saveFolder" placeholder="~/Movies/ZatLann Next"></label>
     <button class="big" id="saveFolderGo" data-en="Save">သိမ်းမယ်</button>
   </div>
   <div class="card glass">
@@ -286,5 +292,6 @@ try {
 <audio id="player"></audio>
 <script src="/static/app.js"></script>
 <script src="/static/editor.js"></script>
+<script src="/static/next.js"></script>
 </body>
 </html>

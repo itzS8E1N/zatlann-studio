@@ -87,7 +87,12 @@ def list_all():
     for p in sorted(config.JOBS_DIR.glob("*/job.json"), reverse=True)[:100]:
         try:
             s = json.loads(p.read_text(encoding="utf-8"))
-            out.append({k: s.get(k) for k in ("id", "kind", "title", "status", "stage", "message", "created")})
+            row = {k: s.get(k) for k in ("id", "kind", "title", "status", "stage", "message", "created", "progress")}
+            r, o = s.get("result") or {}, s.get("options") or {}
+            row["thumb"] = r.get("final_thumb") or r.get("thumb") or r.get("cover") or ((r.get("thumbs") or [None])[0])
+            row["parent"] = o.get("parent")
+            row["part"] = o.get("part")
+            out.append(row)
         except Exception:
             pass
     return out
@@ -101,8 +106,29 @@ def run(job, stage, fn, *args, done_status="done"):
         try:
             result_status = fn(job, *args)
             job.update(status=result_status or done_status, progress=None, progress_label=None)
+            notify(job)
         except Exception as e:  # noqa
             traceback.print_exc()
             job.log(f"❌ အမှား: {e}")
             job.update(status="error", error=str(e)[:1500], progress=None)
+            notify(job)
     _pool.submit(wrapper)
+
+
+def notify(job):
+    """Mac app: a macOS notification when a video is ready or needs you (so you can do other things meanwhile)."""
+    import subprocess
+    import sys
+    if not config.LOCAL_MODE or sys.platform != "darwin":
+        return
+    try:
+        s = job.load()
+        if s.get("kind") not in ("recap", "movie"):
+            return
+        msg = {"done": "Video ထွက်ပါပြီ ✅", "need_choice": "ရွေးပေးဖို့ လိုတယ်", "review_script": "Script စစ်ပေးပါ", "error": "အမှား ဖြစ်သွားတယ်"}.get(s.get("status"))
+        if not msg or (s.get("kind") == "movie" and s.get("status") == "done"):
+            return
+        title = str(s.get("title") or "ZatLann")[:80].replace('"', "'").replace("\\", "")
+        subprocess.Popen(["osascript", "-e", f'display notification "{title}" with title "ZatLann Studio" subtitle "{msg}" sound name "Glass"'])
+    except Exception:  # a notification is a nice-to-have
+        pass
