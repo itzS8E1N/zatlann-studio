@@ -118,8 +118,9 @@ $$("#langCtl button").forEach((b) => b.onclick = () => {
   LANG = b.dataset.lang; store.set("lang", LANG);
   $$("#langCtl button").forEach((x) => x.classList.toggle("on", x === b));
   moveInd($("#langCtl"), b, true);
-  applyLang(); setKind(KIND, false); fillConfig(); recapDirty = false; storyDirty = false; pollRecap(); pollStory(true);
-  if ($("#tab-jobs").classList.contains("on")) loadJobs();
+  // reload so every piece of text (also the parts drawn by code) comes back in the new language
+  document.documentElement.classList.add("lang-switching");
+  setTimeout(() => location.reload(), 120);
 });
 
 function toast(msg, bad) {

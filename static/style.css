@@ -716,3 +716,4 @@ h1 .qhelp, h2 .qhelp { width: 22px; height: 22px; font-size: 13px; vertical-alig
 @media (prefers-reduced-motion: reduce) { .side, .side.open, .side-veil { transition: none; } }
 .hero .kind-ctl { margin-bottom: 18px; }
 .hero-help { display: inline-flex; vertical-align: top; margin: 9px 0 0 4px; }
+.lang-switching body { opacity: .6; transition: opacity .1s; }
