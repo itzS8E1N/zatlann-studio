@@ -12,6 +12,9 @@ const L = (my, en) => (LANG === "en" ? en : my);
 
 // server log / error messages → English
 const MSG = [
+  [/^⏸️ App ပိတ်သွားလို့ ရပ်သွားတယ် — .*$/, "⏸️ Stopped because the app was closed — press Try again to continue from this step"],
+  [/^App ပိတ်သွားလို့ ရပ်သွားတယ် — .*$/, "Stopped because the app was closed — press Try again to continue from where it stopped"],
+  [/^🔎 TikTok မှာ ရှာနေတယ် \(၁ မိနစ်လောက်\)\.\.\.$/, "🔎 Searching TikTok (about a minute)..."],
   [/^⬇️ video ဒေါင်းနေတယ်\.\.\.$/, "⬇️ Downloading video..."],
   [/^✅ ဒေါင်းပြီး \((\d+) စက္ကန့်\)$/, "✅ Downloaded ($1 s)"],
   [/^📝 Transcript လုပ်ပြီး မြန်မာလို ပြန်နေတယ်\.\.\.$/, "📝 Transcribing and translating to Burmese..."],

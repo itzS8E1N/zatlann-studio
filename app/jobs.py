@@ -132,3 +132,21 @@ def notify(job):
         subprocess.Popen(["osascript", "-e", f'display notification "{title}" with title "ZatLann Studio" subtitle "{msg}" sound name "Glass"'])
     except Exception:  # a notification is a nice-to-have
         pass
+
+
+def recover_interrupted():
+    """At start-up: a job still marked running/queued was cut off when the app closed — nothing is working on it.
+    Mark it as stopped so the page shows 'Try again' (which continues from the step where it stopped)."""
+    for p in config.JOBS_DIR.glob("*/job.json"):
+        try:
+            j = Job(p.parent.name)
+            s = j.load()
+            if s.get("status") in ("running", "queued"):
+                j.log("⏸️ App ပိတ်သွားလို့ ရပ်သွားတယ် — 🔄 ပြန်စမ်း နှိပ်ရင် ဒီအဆင့်ကနေ ဆက်လုပ်မယ်")
+                j.update(status="error", error="App ပိတ်သွားလို့ ရပ်သွားတယ် — ပြန်စမ်း နှိပ်ရင် ရပ်ခဲ့တဲ့နေရာကနေ ဆက်လုပ်မယ်",
+                         progress=None, progress_label=None)
+        except Exception:  # noqa
+            pass
+
+
+recover_interrupted()
