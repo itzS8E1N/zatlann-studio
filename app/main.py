@@ -122,7 +122,8 @@ def _busy(job, vids_ok=True):
 
 @app.get("/")
 def index():
-    return FileResponse(config.STATIC_DIR / "index.html")
+    # no-cache: the Mac app's web view must check for a newer page every time (updates arrive via git pull)
+    return FileResponse(config.STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/static/{name}")
@@ -130,7 +131,7 @@ def static(name: str):
     p = (config.STATIC_DIR / name).resolve()
     if p.parent != config.STATIC_DIR.resolve() or not p.exists():
         raise HTTPException(404)
-    return FileResponse(p)
+    return FileResponse(p, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/health")
@@ -144,7 +145,7 @@ def files(jid: str, path: str):
     p = (base / path).resolve()
     if base not in p.parents or not p.is_file():
         raise HTTPException(404)
-    return FileResponse(p)
+    return FileResponse(p, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/assets/music/{name}")
@@ -152,7 +153,7 @@ def music_file(name: str):
     p = settings.music_path(name)
     if not p:
         raise HTTPException(404)
-    return FileResponse(p)
+    return FileResponse(p, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/assets/logo.png")
@@ -160,7 +161,7 @@ def logo():
     p = settings.logo_path()
     if not p:
         raise HTTPException(404)
-    return FileResponse(p)
+    return FileResponse(p, headers={"Cache-Control": "no-cache"})
 
 
 # ---------------- config / settings ----------------
