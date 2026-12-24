@@ -344,7 +344,9 @@ async function loadJobs() {
   const list = await api("/api/jobs").catch(() => []);
   $("#jobList").innerHTML = `<div class="joblist">` + (list.map((j) => `<div class="j" data-id="${esc(j.id)}" data-kind="${esc(j.kind)}">
     <span>${{ recap: "📱", movie: "🎬", story: "🍓", thumb: "🖼️" }[j.kind] || "•"}</span><span class="t">${esc(j.title)}</span><span class="pill ${j.status}">${statusText(j.status)}</span>
+    ${j.kind === "recap" && j.status === "done" ? `<button class="mini j-edit" data-edit="${esc(j.id)}">✏️ ${L("Editor", "Editor")}</button>` : ""}
     <span class="small">${new Date(j.created * 1000).toLocaleString(LANG === "en" ? "en-GB" : "my-MM")}</span></div>`).join("") || `<p class='small'>${L("မရှိသေး", "Nothing yet")}</p>`) + `</div>`;
+  $$("#jobList [data-edit]").forEach((b) => b.onclick = (e) => { e.stopPropagation(); window.openEditor && window.openEditor(b.dataset.edit); });
   $$("#jobList .j").forEach((d, i) => {
     d.style.setProperty("--i", Math.min(i, 8)); d.classList.add("enter");
     d.addEventListener("animationend", () => d.classList.remove("enter"), { once: true });
