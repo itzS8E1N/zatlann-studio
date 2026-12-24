@@ -605,7 +605,7 @@ button.dl-main { padding: 12px 26px; font-size: 15.5px; }
     border-radius: 22px; background: color-mix(in srgb, var(--surface) 88%, transparent); border: 1px solid var(--glass-edge);
     box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow); -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%); }
   /* the projects being worked on now sit on the left; a new project is the main action */
-  #tab-recap.has-job .hero { display: none; }
+  .next-shell #tab-recap.has-job .hero { display: none; }
 }
 .side-brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 6px; font-weight: 700; font-size: 16px; letter-spacing: -.015em; }
 .side-brand .dot { width: 32px; height: 24px; display: block; }
@@ -696,5 +696,21 @@ h1 .qhelp, h2 .qhelp { width: 22px; height: 22px; font-size: 13px; vertical-alig
 @keyframes qOut { to { opacity: 0; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .qpop, .qpop.out { animation: none; } }
 
-/* sidebar layout is off — original layout (header + floating tab bar) */
-.side { display: none !important; }
+/* sidebar: hidden by default, slides in over the page from the header button (original layout stays) */
+.side { display: flex !important; flex-direction: column; gap: 10px; position: fixed; z-index: 60; left: 12px; top: 12px; bottom: 12px;
+  width: min(272px, calc(100vw - 48px)); padding: 14px 10px 10px; border-radius: 22px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent); border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-rim), 0 2px 6px rgba(0,0,0,.08), 0 24px 60px rgba(0,0,0,.22);
+  -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%);
+  transform: translateX(calc(-100% - 24px)); visibility: hidden;
+  transition: transform .22s cubic-bezier(.4,0,1,1), visibility 0s linear .22s; }
+.side.open { transform: none; visibility: visible; transition: transform .32s cubic-bezier(.2,.9,.25,1.04), visibility 0s; }
+.side-veil { position: fixed; inset: 0; z-index: 59; background: rgba(0,0,0,.18); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.side-veil.on { opacity: 1; pointer-events: auto; transition-duration: .3s; }
+.side-toggle { display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; margin-right: 2px; border-radius: 11px; flex: none;
+  border: 1px solid var(--glass-edge); background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--text); box-shadow: none; cursor: pointer;
+  transition: background .15s, transform .15s; }
+.side-toggle:hover { background: var(--surface); } .side-toggle:active { transform: scale(.94); }
+.side-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.side-toggle[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+@media (prefers-reduced-motion: reduce) { .side, .side.open, .side-veil { transition: none; } }

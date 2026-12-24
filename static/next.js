@@ -31,7 +31,26 @@
       <button data-go="settings">${ICON.settings}<span>Settings</span></button>
     </nav>`;
   document.body.prepend(side);
-  // sidebar layout is off: the user prefers the original layout (top header + floating tab bar)
+  // the sidebar slides in over the page from a button in the header, and hides again (original layout stays)
+  const sideBtn = document.createElement("button");
+  sideBtn.type = "button"; sideBtn.className = "side-toggle"; sideBtn.id = "sideToggle";
+  sideBtn.setAttribute("aria-label", "Library"); sideBtn.setAttribute("aria-controls", "side"); sideBtn.setAttribute("aria-expanded", "false");
+  sideBtn.title = `${L("ကိုယ့် Video များ", "Library")} (${KEY}B)`;
+  sideBtn.innerHTML = '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg>';
+  $("header").prepend(sideBtn);
+  const sideVeil = document.createElement("div"); sideVeil.className = "side-veil"; document.body.appendChild(sideVeil);
+  const sideOpen = () => side.classList.contains("open");
+  function setSide(on) {
+    side.classList.toggle("open", on); sideVeil.classList.toggle("on", on); sideBtn.setAttribute("aria-expanded", String(on));
+    if (on) { refresh && refresh(); setTimeout(() => $("#sideFind").focus({ preventScroll: true }), 220); }
+  }
+  sideBtn.onclick = () => setSide(!sideOpen());
+  sideVeil.onclick = () => setSide(false);
+  side.addEventListener("click", (e) => { if (e.target.closest("[data-open], .side-nav button, #sideNew")) setTimeout(() => setSide(false), 60); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && sideOpen()) { setSide(false); return; }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "b") { e.preventDefault(); setSide(!sideOpen()); }
+  });
 
   const statusDot = (j) => {
     if (["running", "queued"].includes(j.status)) {
