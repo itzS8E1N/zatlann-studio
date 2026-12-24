@@ -31,7 +31,7 @@
       <button data-go="settings">${ICON.settings}<span>Settings</span></button>
     </nav>`;
   document.body.prepend(side);
-  document.documentElement.classList.add("next-shell");
+  // sidebar layout is off: the user prefers the original layout (top header + floating tab bar)
 
   const statusDot = (j) => {
     if (["running", "queued"].includes(j.status)) {

@@ -695,3 +695,6 @@ h1 .qhelp, h2 .qhelp { width: 22px; height: 22px; font-size: 13px; vertical-alig
 @keyframes qIn { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
 @keyframes qOut { to { opacity: 0; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .qpop, .qpop.out { animation: none; } }
+
+/* sidebar layout is off — original layout (header + floating tab bar) */
+.side { display: none !important; }
