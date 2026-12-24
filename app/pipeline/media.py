@@ -371,9 +371,12 @@ def blur_filter(inp, out, regions, w, h):
         x, y = int(r["x"] * w) // 2 * 2, int(r["y"] * h) // 2 * 2
         rw, rh = max(8, int(r["w"] * w) // 2 * 2), max(8, int(r["h"] * h) // 2 * 2)
         rw, rh = min(rw, w - x), min(rh, h - y)
-        rad = max(4, min(rw, rh) // 4)
+        # luma radius must be ≤ half the short side; chroma (half-size planes in yuv420) must be < a quarter of it
+        lr = max(1, min(40, min(rw, rh) // 4, min(rw, rh) // 2))
+        cr = max(0, min(lr, min(rw, rh) // 4 - 1))
         en = f":enable='between(t,{r.get('start', 0):.2f},{r.get('end', 99999):.2f})'"
-        parts.append(f"[bc{i}]crop={rw}:{rh}:{x}:{y},boxblur={min(rad, 40)}:4[bl{i}]")
+        parts.append(f"[bc{i}]crop={rw}:{rh}:{x}:{y},"
+                     f"boxblur=luma_radius={lr}:luma_power=4:chroma_radius={cr}:chroma_power=4[bl{i}]")
         nxt = out if i == len(regions) - 1 else f"bb{i + 1}"
         parts.append(f"[{cur}][bl{i}]overlay={x}:{y}{en}[{nxt}]")
         cur = nxt
